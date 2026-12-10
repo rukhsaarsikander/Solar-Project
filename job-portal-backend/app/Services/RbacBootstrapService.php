@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ActivityLog;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+
+class RbacBootstrapService
+{
+    private static bool $checkedThisRequest = false;
+
+    public const DEFAULT_PERMISSIONS = [
+        [
+            'name' => 'dashboard:view',
+            'display_name' => 'View User Dashboard',
+            'module' => 'dashboard',
+            'description' => 'Access the standard user dashboard overview.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'profile:read',
+            'display_name' => 'Read Own Profile',
+            'module' => 'profile',
+            'description' => 'View personal profile and location details.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'profile:update',
+            'display_name' => 'Update Own Profile',
+            'module' => 'profile',
+            'description' => 'Edit personal profile details and change own password.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'admin:dashboard',
+            'display_name' => 'Access Admin Dashboard',
+            'module' => 'dashboard',
+            'description' => 'View system metrics, role summaries, and recent activity logs.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'users:read',
+            'display_name' => 'View Users',
+            'module' => 'users',
+            'description' => 'Browse, search, and inspect user accounts.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'users:create',
+            'display_name' => 'Create Users',
+            'module' => 'users',
+            'description' => 'Create new user accounts and assign initial roles.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'users:update',
+            'display_name' => 'Update Users',
+            'module' => 'users',
+            'description' => 'Edit user details, change roles, and toggle active status.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'users:delete',
+            'display_name' => 'Delete Users',
+            'module' => 'users',
+            'description' => 'Permanently delete user accounts.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'roles:manage',
+            'display_name' => 'Manage Roles',
+            'module' => 'roles',
+            'description' => 'Create, edit, delete custom roles and map permissions to roles.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'permissions:manage',
+            'display_name' => 'Manage Permissions',
+            'module' => 'permissions',
+            'description' => 'View, create, edit, delete, and assign granular permissions across roles.',
+            'is_system' => true,
+        ],
+    ];
+
+    /**
+     * Lightweight startup guard that automatically seeds RBAC defaults and a default admin if missing.
+     */
+    public static function ensureSeeded(): void
+    {
+        if (self::$checkedThisRequest) {
+            return;
+        }
+        self::$checkedThisRequest = true;
+
+        try {
+            if (! Schema::hasTable('roles') || ! Schema::hasTable('permissions') || ! Schema::hasTable('role_user')) {
+                return;
+            }
+
+            $needsRoles = Role::query()->count() === 0;
+            $needsPermissions = Permission::query()->count() === 0;
+            $needsAdmin = ! User::query()
+                ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
+                ->exists();
+
+            if ($needsRoles || $needsPermissions || $needsAdmin) {
+                self::seed(syncRoleDefaults: $needsRoles || $needsPermissions);
+            }
+        } catch (\Throwable $e) {
+            // Avoid breaking artisan boot or unit test setup before migrations run
+            Log::debug('RBAC bootstrap skipped: '.$e->getMessage());
+        }
+    }
+
+    /**
+     * Idempotent seeder for default roles, permissions, role assignments, and default admin account.
+     */
+    public static function seed(bool $syncRoleDefaults = true, ?callable $consoleLogger = null): void
+    {
+        $permissionIdsByName = [];
+
+        foreach (self::DEFAULT_PERMISSIONS as $permData) {
+            $permission = Permission::query()->firstOrCreate(
+                ['name' => $permData['name']],
+                $permData
+            );
+            $permissionIdsByName[$permission->name] = $permission->id;
+        }
+
+        $adminRole = Role::query()->firstOrCreate(
+            ['name' => 'admin'],
+            [
+                'display_name' => 'Administrator',
+                'description' => 'Full administrative control over users, roles, permissions, and system metrics.',
+                'is_system' => true,
+            ]
+        );
+
+        $userRole = Role::query()->firstOrCreate(
+            ['name' => 'user'],
+            [
+                'display_name' => 'Standard User',
+                'description' => 'Standard job portal member with profile and dashboard access.',
+                'is_system' => true,
+            ]
+        );
+
+        if ($syncRoleDefaults) {
+            $adminRole->permissions()->syncWithoutDetaching(array_values($permissionIdsByName));
+
+            $standardUserPerms = [
+                $permissionIdsByName['dashboard:view'],
+                $permissionIdsByName['profile:read'],
+                $permissionIdsByName['profile:update'],
+            ];
+            $userRole->permissions()->syncWithoutDetaching($standardUserPerms);
+        }
+
+        // Backfill any existing users that do not yet have any role
+        $usersWithoutRoles = User::query()->doesntHave('roles')->get();
+        foreach ($usersWithoutRoles as $existingUser) {
+            $existingUser->roles()->syncWithoutDetaching([$userRole->id]);
+        }
+
+        // Create default admin account if none exists
+        $hasAdmin = User::query()
+            ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
+            ->exists();
+
+        if (! $hasAdmin) {
+            $adminEmail = env('ADMIN_DEFAULT_EMAIL', 'admin@jobportal.local');
+            $adminPassword = env('ADMIN_DEFAULT_PASSWORD', 'Admin@12345');
+            $adminPhone = env('ADMIN_DEFAULT_PHONE', '03000000000');
+
+            $adminUser = User::query()->where('email', $adminEmail)->first();
+
+            if (! $adminUser) {
+                $adminUser = User::query()->create([
+                    'name' => 'System Administrator',
+                    'email' => $adminEmail,
+                    'phone' => $adminPhone,
+                    'password' => Hash::make($adminPassword),
+                    'is_active' => true,
+                    'country' => 'Other',
+                ]);
+            }
+
+            $adminUser->roles()->syncWithoutDetaching([$adminRole->id]);
+
+            $notice = sprintf(
+                '[RBAC Seed] Default Admin Account ready -> Email: %s | Password: %s',
+                $adminEmail,
+                $adminPassword
+            );
+
+            Log::info($notice);
+            if ($consoleLogger) {
+                $consoleLogger($notice);
+            } elseif (app()->runningInConsole()) {
+                fwrite(STDOUT, $notice.PHP_EOL);
+            } else {
+                error_log($notice);
+            }
+
+            ActivityLog::record(
+                'system.seeded',
+                "Default administrator account ({$adminEmail}) initialized.",
+                $adminUser->id
+            );
+        }
+    }
+}
