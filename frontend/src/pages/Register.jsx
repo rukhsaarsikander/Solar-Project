@@ -76,13 +76,30 @@ export default function Register() {
         setLoading(true);
 
         try {
-            await register({
+            const data = await register({
                 ...form,
                 captcha: captchaValue,
                 captcha_key: captchaKey,
             });
 
-            toast.success('Registration successful! Welcome to Job Portal.');
+            if (data.requires_verification || !data.token) {
+                const verificationEmail = data.email || form.email;
+                toast.success(
+                    language === 'ur'
+                        ? translateAuthMessage(data.message, language)
+                        : data.message || text.success
+                );
+                navigate(`/verify-email?email=${encodeURIComponent(verificationEmail)}`, {
+                    replace: true,
+                    state: {
+                        email: verificationEmail,
+                        verificationEmailSent: data.verification_email_sent !== false,
+                    },
+                });
+                return;
+            }
+
+            toast.success(text.success);
             navigate('/dashboard', { replace: true });
         } catch (error) {
             const parsed = extractApiErrors(error, AUTH_COPY.en.register.failure);

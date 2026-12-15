@@ -1,13 +1,17 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminApplicationController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminPermissionController;
 use App\Http\Controllers\Admin\AdminRoleController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\SchemePhaseController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaptchaController;
+use App\Http\Controllers\ElectricityConsumerController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SolarApplicationController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\CmsPageController;
 use App\Http\Controllers\Admin\CmsManagementController;
@@ -31,6 +35,12 @@ Route::get('/locations/tehsils', [LocationController::class, 'tehsils']);
 Route::get('/captcha', [CaptchaController::class, 'show']);
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('verification.verify');
+Route::post('/email/verification-notification', [AuthController::class, 'resendVerificationEmail'])
+    ->middleware('throttle:6,1')
+    ->name('verification.send');
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
 Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
@@ -41,8 +51,8 @@ Route::get('/public/faqs', [PublicCmsPageController::class, 'faqs']);
 Route::get('/public/announcements', [PublicCmsPageController::class, 'announcements']);
 Route::get('/public/settings', [PublicCmsPageController::class, 'settings']);
 
-// Authenticated & Active Account Endpoints
-Route::middleware(['auth:sanctum', 'active'])->group(function () {
+// Authenticated, Active & Email-Verified Account Endpoints
+Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
     Route::get('/user', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
@@ -53,6 +63,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         ->middleware('permission:profile:update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
         ->middleware('permission:profile:update');
+
+    // Solar Scheme Active Phases, Consumer Lookup & User Applications
+    Route::get('/scheme-phases/active', [SchemePhaseController::class, 'active'])
+        ->middleware('permission:dashboard:view');
+    Route::post('/electricity-consumers/lookup', [ElectricityConsumerController::class, 'lookup'])
+        ->middleware('permission:dashboard:view');
+    Route::get('/applications', [SolarApplicationController::class, 'index'])
+        ->middleware('permission:dashboard:view');
+    Route::post('/applications', [SolarApplicationController::class, 'store'])
+        ->middleware('permission:dashboard:view');
+    Route::get('/applications/{application}', [SolarApplicationController::class, 'show'])
+        ->middleware('permission:dashboard:view');
 
     // Admin Dashboard & Management Modules
     Route::prefix('admin')->group(function () {
@@ -85,6 +107,26 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         });
         Route::get('/metrics', [AdminDashboardController::class, 'metrics'])
             ->middleware('permission:admin:dashboard');
+
+        // Scheme Phase Management
+        Route::get('/phases', [SchemePhaseController::class, 'index'])
+            ->middleware('permission:phases:manage|applications:read');
+        Route::post('/phases', [SchemePhaseController::class, 'store'])
+            ->middleware('permission:phases:manage');
+        Route::put('/phases/{phase}', [SchemePhaseController::class, 'update'])
+            ->middleware('permission:phases:manage');
+        Route::patch('/phases/{phase}/toggle-status', [SchemePhaseController::class, 'toggleStatus'])
+            ->middleware('permission:phases:manage');
+        Route::get('/phases/{phase}/applications', [SchemePhaseController::class, 'applications'])
+            ->middleware('permission:phases:manage|applications:read');
+
+        // Solar Applications Management
+        Route::get('/applications', [AdminApplicationController::class, 'index'])
+            ->middleware('permission:applications:read');
+        Route::get('/applications/{application}', [AdminApplicationController::class, 'show'])
+            ->middleware('permission:applications:read');
+        Route::patch('/applications/{application}/status', [AdminApplicationController::class, 'updateStatus'])
+            ->middleware('permission:applications:review');
 
         // User Management
         Route::get('/users', [AdminUserController::class, 'index'])

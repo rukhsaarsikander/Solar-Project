@@ -16,10 +16,15 @@ function getPageNavTitle(page, language) {
 export default function SolarNavbar({ settings = fallbackSettings, pages: propPages }) {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [fetchedPages, setFetchedPages] = useState([]);
+    const [failedLogoUrl, setFailedLogoUrl] = useState(null);
     const { language } = useLanguage();
     const location = useLocation();
     const localized = (key) => localizedSettingValue(settings, key, language);
     const isHomePage = location.pathname === '/';
+    const configuredLogoUrl = settings.logo_url || fallbackSettings.logo_url;
+    const logoUrl = failedLogoUrl === configuredLogoUrl
+        ? fallbackSettings.logo_url
+        : configuredLogoUrl;
 
     useEffect(() => {
         if (Array.isArray(propPages)) return undefined;
@@ -54,9 +59,14 @@ export default function SolarNavbar({ settings = fallbackSettings, pages: propPa
                     className="flex min-w-0 items-center gap-3 text-start no-underline"
                 >
                     <img
-                        src={settings.logo_url}
+                        src={logoUrl}
                         alt={localized('government_label')}
                         className="h-10 w-auto shrink-0 object-contain sm:h-11"
+                        onError={() => {
+                            if (configuredLogoUrl !== fallbackSettings.logo_url) {
+                                setFailedLogoUrl(configuredLogoUrl);
+                            }
+                        }}
                     />
                     <div className="min-w-0">
                         <span className="block truncate text-[14px] font-bold leading-tight text-[#1E293B] sm:text-[16px]">

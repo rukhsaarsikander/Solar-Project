@@ -83,6 +83,7 @@ class AdminUserController extends Controller
         unset($validated['role_ids']);
 
         $user = User::query()->create($validated);
+        $user->forceFill(['email_verified_at' => now()])->save();
         $user->roles()->sync($roleIds);
 
         ActivityLog::record(

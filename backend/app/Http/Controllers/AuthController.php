@@ -7,7 +7,10 @@ use App\Models\ActivityLog;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\LocationValidationRules;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -83,7 +86,6 @@ class AuthController extends Controller
         $validated = $request->validate($rules);
         $validated = LocationValidationRules::normalizeLocationFields($validated);
         $validated['is_active'] = true;
-        $validated['last_login_at'] = now();
 
         $user = User::query()->create($validated);
 
@@ -92,12 +94,16 @@ class AuthController extends Controller
             $user->roles()->syncWithoutDetaching([$defaultRole->id]);
         }
 
-        if ($request->hasSession()) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
+        $verificationEmailSent = true;
+        try {
+            event(new Registered($user));
+        } catch (TransportExceptionInterface $e) {
+            $verificationEmailSent = false;
+            Log::error('Failed to send email verification message during registration.', [
+                'user_id' => $user->id,
+                'exception_class' => get_class($e),
+            ]);
         }
-
-        $token = $user->createToken('auth-token')->plainTextToken;
 
         ActivityLog::record(
             'user.registered',
@@ -108,9 +114,13 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Registration successful!',
+            'requires_verification' => true,
+            'verification_email_sent' => $verificationEmailSent,
+            'message' => $verificationEmailSent
+                ? 'Registration successful! Please check your email to verify your account before signing in.'
+                : 'Registration successful! Please use the resend verification email option to verify your account.',
+            'email' => $user->email,
             'user' => $user->toAuthPayload(),
-            'token' => $token,
         ], 201);
     }
 
@@ -142,6 +152,15 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Your account has been disabled. Please contact an administrator.',
                 'code' => 'ACCOUNT_DISABLED',
+            ], 403);
+        }
+
+        if (! $user->hasVerifiedEmail()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please verify your email address before signing in.',
+                'code' => 'EMAIL_NOT_VERIFIED',
+                'email' => $user->email,
             ], 403);
         }
 
@@ -204,6 +223,105 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'user' => $request->user()->toAuthPayload(),
+        ]);
+    }
+
+    public function verifyEmail(Request $request, int|string $id, string $hash): JsonResponse|RedirectResponse
+    {
+        $frontendBase = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
+        $user = User::query()->find($id);
+
+        if (! $user || ! hash_equals((string) $hash, sha1($user->getEmailForVerification()))) {
+            if (! $request->expectsJson()) {
+                return redirect()->away("{$frontendBase}/verify-email?status=invalid");
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or expired email verification link.',
+                'code' => 'INVALID_VERIFICATION_LINK',
+            ], 403);
+        }
+
+        $alreadyVerified = $user->hasVerifiedEmail();
+
+        if (! $alreadyVerified) {
+            $user->markEmailAsVerified();
+            event(new Verified($user));
+
+            ActivityLog::record(
+                'user.email_verified',
+                "Email verified for {$user->email}.",
+                $user->id,
+                $request
+            );
+        }
+
+        if (! $request->expectsJson()) {
+            return redirect()->away("{$frontendBase}/login?verified=1");
+        }
+
+        return response()->json([
+            'success' => true,
+            'already_verified' => $alreadyVerified,
+            'message' => $alreadyVerified
+                ? 'Your email address is already verified. You can sign in.'
+                : 'Your email address has been verified successfully. You can now sign in.',
+        ]);
+    }
+
+    public function resendVerificationEmail(Request $request): JsonResponse
+    {
+        $email = $request->user()?->email;
+
+        if (! $email) {
+            $validated = $request->validate([
+                'email' => ['required', 'email'],
+            ]);
+            $email = $validated['email'];
+        }
+
+        $user = User::query()->where('email', $email)->first();
+
+        if (! $user) {
+            return response()->json([
+                'success' => true,
+                'message' => 'If an unverified account matches that email address, a verification link has been sent.',
+            ]);
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            return response()->json([
+                'success' => true,
+                'already_verified' => true,
+                'message' => 'Your email address is already verified. You can sign in.',
+            ]);
+        }
+
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (TransportExceptionInterface $e) {
+            Log::error('Failed to resend email verification message.', [
+                'user_id' => $user->id,
+                'exception_class' => get_class($e),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send verification email right now. Please verify your SMTP configuration and try again.',
+            ], 503);
+        }
+
+        ActivityLog::record(
+            'user.verification_resent',
+            "Verification email resent to {$user->email}.",
+            $user->id,
+            $request
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'A new verification link has been sent to your email address.',
         ]);
     }
 

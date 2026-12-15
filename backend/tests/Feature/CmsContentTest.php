@@ -317,6 +317,7 @@ class CmsContentTest extends TestCase
             'password' => 'Password123!',
             'is_active' => true,
         ]);
+        $admin->forceFill(['email_verified_at' => now()])->save();
         $admin->roles()->attach($role->id);
 
         return $admin;

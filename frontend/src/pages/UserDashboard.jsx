@@ -1,14 +1,65 @@
-import { ArrowUpRight, CircleUserRound, Mail } from 'lucide-react';
+import { ArrowUpRight, CircleUserRound, Mail, Plus, SunMedium } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import { DASHBOARD_COPY, dashboardText } from '../content/dashboardTranslations';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import api from '../servicess/api';
+
+function ApplicationStatusBadge({ status, copy }) {
+    if (status === 'Approved') {
+        return (
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                {copy.statusApproved}
+            </span>
+        );
+    }
+    if (status === 'Rejected') {
+        return (
+            <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
+                {copy.statusRejected}
+            </span>
+        );
+    }
+    return (
+        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+            {copy.statusInProcess}
+        </span>
+    );
+}
 
 export default function UserDashboard() {
     const { user } = useAuth();
     const { language } = useLanguage();
     const text = DASHBOARD_COPY[language].user;
+    const appsText = DASHBOARD_COPY[language].userApplications;
+    const statusText = DASHBOARD_COPY[language].adminApplications;
+
+    const [applications, setApplications] = useState([]);
+    const [loadingApps, setLoadingApps] = useState(true);
+
+    useEffect(() => {
+        let active = true;
+        api.get('/api/applications')
+            .then((response) => {
+                if (active) setApplications(response.data.data || []);
+            })
+            .catch(() => {
+                if (active) setApplications([]);
+            })
+            .finally(() => {
+                if (active) setLoadingApps(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const formatPhaseName = (phase) => {
+        if (!phase) return '—';
+        return language === 'ur' && phase.name_ur ? phase.name_ur : phase.name;
+    };
 
     return (
         <DashboardLayout title={text.title}>
@@ -20,6 +71,82 @@ export default function UserDashboard() {
                         {dashboardText(text.heading, { name: user?.name || '' })}
                     </h2>
                     <p className="mt-3 max-w-2xl text-sm leading-7 text-white/85 sm:text-base">{text.description}</p>
+                    <div className="mt-6">
+                        <Link
+                            to="/apply"
+                            className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-[#5046E5] no-underline shadow-sm transition hover:bg-violet-50"
+                        >
+                            <SunMedium className="size-4" />
+                            <span>{appsText.applyNew}</span>
+                            <ArrowUpRight className="size-4" />
+                        </Link>
+                    </div>
+                </section>
+
+                <section className="overflow-hidden rounded-[20px] border border-slate-100 bg-white shadow-[0_14px_44px_rgba(15,23,42,0.06)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-5">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-800">{appsText.sectionTitle}</h3>
+                            <p className="mt-0.5 text-sm text-slate-500">{appsText.sectionDescription}</p>
+                        </div>
+                        <Link
+                            to="/apply"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#5046E5] px-4 py-2 text-xs font-semibold text-white no-underline transition hover:bg-[#4338CA] sm:text-sm"
+                        >
+                            <Plus className="size-4" />
+                            <span>{appsText.applyNew}</span>
+                        </Link>
+                    </div>
+
+                    {loadingApps ? (
+                        <div className="p-8 text-center text-sm text-slate-500">{appsText.loading}</div>
+                    ) : applications.length === 0 ? (
+                        <div className="p-8 text-center">
+                            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-violet-50 text-[#5046E5]">
+                                <SunMedium className="size-6" />
+                            </div>
+                            <h4 className="text-base font-bold text-slate-800">{appsText.emptyTitle}</h4>
+                            <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">{appsText.emptyDescription}</p>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-start text-sm">
+                                <thead>
+                                    <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                        <th className="px-6 py-3.5 text-start">{appsText.colId}</th>
+                                        <th className="px-6 py-3.5 text-start">{appsText.colBillRef}</th>
+                                        <th className="px-6 py-3.5 text-start">{appsText.colPhase}</th>
+                                        <th className="px-6 py-3.5 text-start">{appsText.colSubmitted}</th>
+                                        <th className="px-6 py-3.5 text-start">{appsText.colStatus}</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {applications.map((app) => (
+                                        <tr key={app.id} className="hover:bg-slate-50/60">
+                                            <td className="px-6 py-4 font-bold text-slate-800">#{app.id}</td>
+                                            <td className="px-6 py-4 font-mono text-xs font-semibold text-slate-700" dir="ltr">
+                                                {app.bill_reference_number}
+                                            </td>
+                                            <td className="px-6 py-4 text-slate-700">{formatPhaseName(app.phase)}</td>
+                                            <td className="px-6 py-4 text-xs text-slate-500">
+                                                {app.submitted_at
+                                                    ? new Date(app.submitted_at).toLocaleDateString()
+                                                    : '—'}
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <ApplicationStatusBadge status={app.status} copy={statusText} />
+                                                {app.admin_remarks && (
+                                                    <p className="mt-1.5 text-xs text-slate-500">
+                                                        <strong>{appsText.remarksPrefix}:</strong> {app.admin_remarks}
+                                                    </p>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </section>
 
                 <div className="grid gap-5 lg:grid-cols-2">

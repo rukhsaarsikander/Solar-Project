@@ -53,10 +53,10 @@ export function AuthProvider({ children }) {
     const register = useCallback(async (payload) => {
         await api.get('/sanctum/csrf-cookie');
         const response = await api.post('/api/register', payload);
-        if (response.data.token) {
+        if (response.data.token && !response.data.requires_verification) {
             setAuthToken(response.data.token);
+            setUser(response.data.user);
         }
-        setUser(response.data.user);
         return response.data;
     }, []);
 

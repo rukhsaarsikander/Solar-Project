@@ -92,6 +92,27 @@ class RbacBootstrapService
             'description' => 'Create, update, publish and delete website pages and content.',
             'is_system' => true,
         ],
+        [
+            'name' => 'phases:manage',
+            'display_name' => 'Manage Scheme Phases',
+            'module' => 'solar_scheme',
+            'description' => 'Create, update, activate, and deactivate solar scheme phases.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'applications:read',
+            'display_name' => 'View Solar Applications',
+            'module' => 'solar_scheme',
+            'description' => 'Browse, search, and review submitted solar scheme applications.',
+            'is_system' => true,
+        ],
+        [
+            'name' => 'applications:review',
+            'display_name' => 'Review Solar Applications',
+            'module' => 'solar_scheme',
+            'description' => 'Approve or reject solar scheme applications and add admin remarks.',
+            'is_system' => true,
+        ],
     ];
 
     /**
@@ -197,6 +218,9 @@ class RbacBootstrapService
                     'is_active' => true,
                     'country' => 'Other',
                 ]);
+                $adminUser->forceFill(['email_verified_at' => now()])->save();
+            } elseif (! $adminUser->hasVerifiedEmail()) {
+                $adminUser->forceFill(['email_verified_at' => now()])->save();
             }
 
             $adminUser->roles()->syncWithoutDetaching([$adminRole->id]);

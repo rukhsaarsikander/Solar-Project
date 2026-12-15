@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AuthShell from '../components/AuthShell';
 import CaptchaField from '../components/CaptchaField';
 import { Field } from '../components/FormFields';
@@ -18,6 +18,8 @@ export default function Login() {
     const { toast } = useToast();
     const navigate = useNavigate();
     const location = useLocation();
+    const [searchParams] = useSearchParams();
+    const isVerifiedRedirect = searchParams.get('verified') === '1';
     const {
         captchaImg,
         captchaKey,
@@ -30,6 +32,7 @@ export default function Login() {
     const [form, setForm] = useState({ email: '', password: '' });
     const [errors, setErrors] = useState({});
     const [message, setMessage] = useState('');
+    const [unverifiedEmail, setUnverifiedEmail] = useState('');
     const [loading, setLoading] = useState(false);
 
     const handleChange = (e) => {
@@ -37,12 +40,14 @@ export default function Login() {
         setForm((prev) => ({ ...prev, [name]: value }));
         setErrors((prev) => ({ ...prev, [name]: [] }));
         setMessage('');
+        setUnverifiedEmail('');
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setErrors({});
         setMessage('');
+        setUnverifiedEmail('');
         const clientErrors = validateAuthForm(e.currentTarget);
         if (Object.keys(clientErrors).length > 0) {
             setErrors(clientErrors);
@@ -70,6 +75,10 @@ export default function Login() {
                 navigate(isAdmin ? '/admin' : '/dashboard', { replace: true });
             }
         } catch (error) {
+            const code = error.response?.data?.code;
+            if (code === 'EMAIL_NOT_VERIFIED') {
+                setUnverifiedEmail(error.response?.data?.email || form.email);
+            }
             const parsed = extractApiErrors(error, AUTH_COPY.en.login.failure);
             setErrors(parsed.fieldErrors);
             if (parsed.bannerMessage && Object.keys(parsed.fieldErrors).length === 0) {
@@ -115,12 +124,32 @@ export default function Login() {
                 </p>
             </div>
 
+            {isVerifiedRedirect && !message && (
+                <div
+                    className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800"
+                    role="status"
+                >
+                    {text.verifiedBanner}
+                </div>
+            )}
+
             {message && (
                 <div
                     className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-6 text-rose-800"
                     role="alert"
                 >
-                    {translateAuthMessage(message, language, '', true)}
+                    <p className="m-0">{translateAuthMessage(message, language, '', true)}</p>
+                    {unverifiedEmail && (
+                        <div className="mt-2">
+                            <Link
+                                to={`/verify-email?email=${encodeURIComponent(unverifiedEmail)}`}
+                                state={{ email: unverifiedEmail }}
+                                className="inline-flex items-center font-semibold text-[#5046E5] underline"
+                            >
+                                {text.verifyAccountAction}
+                            </Link>
+                        </div>
+                    )}
                 </div>
             )}
 

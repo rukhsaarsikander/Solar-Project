@@ -1,4 +1,4 @@
-import { ArrowUpRight, FileText, Megaphone, MessageSquare, Settings, Users } from 'lucide-react';
+import { ArrowUpRight, ClipboardCheck, FileText, Layers, Megaphone, MessageSquare, Settings, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { DASHBOARD_COPY, dashboardText } from '../../content/dashboardTranslations';
@@ -11,6 +11,8 @@ export default function AdminDashboard() {
     const text = DASHBOARD_COPY[language].admin;
     const sections = [
         { title: DASHBOARD_COPY[language].common.userManagement, description: text.userManagementDescription, to: '/admin/users', icon: Users },
+        { title: DASHBOARD_COPY[language].common.schemePhases, description: text.schemePhasesDescription, to: '/admin/phases', icon: Layers },
+        { title: DASHBOARD_COPY[language].common.solarApplications, description: text.solarApplicationsDescription, to: '/admin/applications', icon: ClipboardCheck },
         { title: DASHBOARD_COPY[language].common.cmsPages, description: text.cmsPagesDescription, to: '/admin/cms/pages', icon: FileText },
         { title: DASHBOARD_COPY[language].common.faqs, description: text.faqsDescription, to: '/admin/cms/faqs', icon: MessageSquare },
         { title: DASHBOARD_COPY[language].common.announcements, description: text.announcementsDescription, to: '/admin/cms/announcements', icon: Megaphone },

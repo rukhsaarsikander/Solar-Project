@@ -11,8 +11,12 @@ import Profile from './pages/Profile';
 import PublicCmsPage from './pages/PublicCmsPage';
 import Register from './pages/Register';
 import ResetPassword from './pages/ResetPassword';
+import SolarApplication from './pages/SolarApplication';
 import UserDashboard from './pages/UserDashboard';
+import VerifyEmail from './pages/VerifyEmail';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import ApplicationManagement from './pages/admin/ApplicationManagement';
+import PhaseManagement from './pages/admin/PhaseManagement';
 import RoleManagement from './pages/admin/RoleManagement';
 import UserManagement from './pages/admin/UserManagement';
 import CmsPages from './pages/admin/CmsPages';
@@ -56,12 +60,22 @@ function App() {
                             }
                         />
                         <Route path="/reset-password" element={<ResetPassword />} />
+                        <Route path="/verify-email" element={<VerifyEmail />} />
+                        <Route path="/verify-email/:id/:hash" element={<VerifyEmail />} />
 
                         <Route
                             path="/dashboard"
                             element={
                                 <ProtectedRoute>
                                     <UserDashboard />
+                                </ProtectedRoute>
+                            }
+                        />
+                        <Route
+                            path="/apply"
+                            element={
+                                <ProtectedRoute>
+                                    <SolarApplication />
                                 </ProtectedRoute>
                             }
                         />
@@ -79,6 +93,22 @@ function App() {
                             element={
                                 <PermissionRoute permission="admin:dashboard">
                                     <AdminDashboard />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/phases"
+                            element={
+                                <PermissionRoute permission="phases:manage">
+                                    <PhaseManagement />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/applications"
+                            element={
+                                <PermissionRoute permission="applications:read">
+                                    <ApplicationManagement />
                                 </PermissionRoute>
                             }
                         />

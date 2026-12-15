@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateApplicationStatusRequest;
+use App\Models\ActivityLog;
+use App\Models\SolarApplication;
+use App\Services\EligibilityService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AdminApplicationController extends Controller
+{
+    public function __construct(
+        private readonly EligibilityService $eligibilityService
+    ) {
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $perPage = min(max((int) $request->integer('per_page', 10), 1), 100);
+        $search = trim((string) $request->input('search', ''));
+        $phaseId = $request->input('phase_id');
+        $status = trim((string) $request->input('status', ''));
+
+        $query = SolarApplication::query()
+            ->with([
+                'user:id,name,email,phone,current_address',
+                'phase:id,name,name_ur,year,is_active',
+                'electricityConsumer',
+                'reviewer:id,name,email',
+            ])
+            ->orderByDesc('id');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('bill_reference_number', 'like', "%{$search}%")
+                    ->orWhereHas('electricityConsumer', function ($cq) use ($search) {
+                        $cq->where('consumer_name', 'like', "%{$search}%")
+                            ->orWhere('cnic', 'like', "%{$search}%")
+                            ->orWhere('district', 'like', "%{$search}%");
+                    })
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($phaseId !== null && $phaseId !== '') {
+            $query->where('phase_id', (int) $phaseId);
+        }
+
+        if ($status !== '' && in_array($status, SolarApplication::STATUSES, true)) {
+            $query->where('status', $status);
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        return response()->json([
+            'success' => true,
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    public function show(SolarApplication $application): JsonResponse
+    {
+        $application->load([
+            'user:id,name,email,phone,country,current_address,permanent_address',
+            'phase:id,name,name_ur,year,is_active',
+            'electricityConsumer',
+            'reviewer:id,name,email',
+        ]);
+
+        $eligibility = $application->eligibility_summary
+            ?? ($application->electricityConsumer
+                ? $this->eligibilityService->evaluate($application->electricityConsumer)
+                : null);
+
+        return response()->json([
+            'success' => true,
+            'data' => $application,
+            'eligibility' => $eligibility,
+        ]);
+    }
+
+    public function updateStatus(UpdateApplicationStatusRequest $request, SolarApplication $application): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $application->forceFill([
+            'status' => $validated['status'],
+            'admin_remarks' => $validated['admin_remarks'] ?? null,
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+        ])->save();
+
+        ActivityLog::record(
+            'admin.application_status_updated',
+            "Admin set application #{$application->id} ({$application->bill_reference_number}) status to {$application->status}.",
+            $request->user()->id,
+            $request,
+            [
+                'application_id' => $application->id,
+                'status' => $application->status,
+            ]
+        );
+
+        $application->load([
+            'user:id,name,email,phone,current_address',
+            'phase:id,name,name_ur,year,is_active',
+            'electricityConsumer',
+            'reviewer:id,name,email',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Application #{$application->id} updated to {$application->status}.",
+            'data' => $application,
+        ]);
+    }
+}

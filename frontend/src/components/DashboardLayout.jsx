@@ -1,4 +1,6 @@
 import {
+    ClipboardCheck,
+    Layers,
     LayoutDashboard,
     LogOut,
     Menu,
@@ -6,6 +8,7 @@ import {
     Megaphone,
     MessageSquare,
     Settings,
+    SunMedium,
     UserCheck,
     UserRound,
     Users,
@@ -55,6 +58,16 @@ export default function DashboardLayout({ title, subtitle, children }) {
                 icon: Users,
             },
             {
+                label: common.schemePhases,
+                to: '/admin/phases',
+                icon: Layers,
+            },
+            {
+                label: common.solarApplications,
+                to: '/admin/applications',
+                icon: ClipboardCheck,
+            },
+            {
                 label: common.cmsPages,
                 to: '/admin/cms/pages',
                 icon: FileText,
@@ -81,6 +94,11 @@ export default function DashboardLayout({ title, subtitle, children }) {
                 to: '/dashboard',
                 icon: LayoutDashboard,
                 end: true,
+            },
+            {
+                label: common.applySolar,
+                to: '/apply',
+                icon: SunMedium,
             },
             {
                 label: common.profile,

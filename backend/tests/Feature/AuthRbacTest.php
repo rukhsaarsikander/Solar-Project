@@ -5,14 +5,17 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Mail\EmailVerificationMail;
 use App\Mail\PasswordResetMail;
 use App\Services\RbacBootstrapService;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class AuthRbacTest extends TestCase
@@ -81,6 +84,8 @@ class AuthRbacTest extends TestCase
 
     public function test_user_can_register_login_and_access_user_dashboard_only(): void
     {
+        Notification::fake();
+
         $challenge = $this->createTestCaptchaChallenge('xyz89');
 
         $registerRes = $this->postJson('/api/register', array_merge([
@@ -94,13 +99,80 @@ class AuthRbacTest extends TestCase
         ], $challenge));
 
         $registerRes->assertCreated()
+            ->assertJsonPath('requires_verification', true)
             ->assertJsonPath('user.email', 'alice@example.com')
+            ->assertJsonPath('user.email_verified', false)
             ->assertJsonPath('user.role_names.0', 'user')
+            ->assertJsonMissingPath('token');
+
+        $alice = User::query()->where('email', 'alice@example.com')->firstOrFail();
+
+        $verificationUrl = null;
+        Notification::assertSentTo($alice, VerifyEmail::class, function (VerifyEmail $notification) use ($alice, &$verificationUrl): bool {
+            $mail = $notification->toMail($alice);
+            if (! $mail instanceof EmailVerificationMail) {
+                return false;
+            }
+            $verificationUrl = $mail->verificationUrl;
+
+            return str_contains($verificationUrl, '/verify-email/');
+        });
+        $this->assertNotEmpty($verificationUrl);
+
+        // Unverified user cannot sign in
+        $unverifiedLoginChallenge = $this->createTestCaptchaChallenge('unv11');
+        $this->postJson('/api/login', array_merge([
+            'email' => 'alice@example.com',
+            'password' => 'Password123!',
+        ], $unverifiedLoginChallenge))
+            ->assertForbidden()
+            ->assertJsonPath('code', 'EMAIL_NOT_VERIFIED');
+
+        // Unverified user cannot access protected endpoints even with a token
+        $preVerifyToken = $alice->createToken('pre-verify')->plainTextToken;
+        $this->withToken($preVerifyToken)
+            ->getJson('/api/dashboard/overview')
+            ->assertForbidden();
+
+        // Resend verification email works
+        $this->postJson('/api/email/verification-notification', [
+            'email' => 'alice@example.com',
+        ])->assertOk();
+
+        Notification::assertSentToTimes($alice, VerifyEmail::class, 2);
+
+        // Tampered verification URL is rejected
+        $parsed = parse_url($verificationUrl);
+        $pathParts = explode('/', trim((string) ($parsed['path'] ?? ''), '/'));
+        $id = $pathParts[1] ?? $alice->id;
+        $hash = $pathParts[2] ?? sha1($alice->email);
+        $query = $parsed['query'] ?? '';
+
+        $this->getJson("/api/email/verify/{$id}/{$hash}?expires=9999999999&signature=invalid")
+            ->assertForbidden();
+
+        // Valid signed verification URL verifies the account
+        $this->getJson("/api/email/verify/{$id}/{$hash}?{$query}")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertTrue($alice->fresh()->hasVerifiedEmail());
+
+        // Verified user can sign in and access user dashboard only
+        $verifiedLoginChallenge = $this->createTestCaptchaChallenge('ver22');
+        $loginRes = $this->postJson('/api/login', array_merge([
+            'email' => 'alice@example.com',
+            'password' => 'Password123!',
+        ], $verifiedLoginChallenge));
+
+        $loginRes->assertOk()
+            ->assertJsonPath('user.email_verified', true)
             ->assertJsonStructure(['token']);
 
-        $token = $registerRes->json('token');
+        $token = $loginRes->json('token');
 
         // User can access user dashboard overview & update profile
+        $this->app['auth']->forgetGuards();
         $this->withToken($token)
             ->getJson('/api/dashboard/overview')
             ->assertOk()
@@ -211,6 +283,7 @@ class AuthRbacTest extends TestCase
             'is_active' => true,
             'country' => 'Other',
         ]);
+        $standardUser->forceFill(['email_verified_at' => now()])->save();
         $userRole = Role::query()->where('name', 'user')->firstOrFail();
         $standardUser->roles()->attach($userRole->id);
         $userToken = $standardUser->createToken('test-user')->plainTextToken;
@@ -287,6 +360,7 @@ class AuthRbacTest extends TestCase
             'is_active' => true,
             'country' => 'Other',
         ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
         $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
 
         $forgotRes = $this->postJson('/api/forgot-password', [
