@@ -12,9 +12,10 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
+            LocationSeeder::class,
             RbacSeeder::class,
             SchemePhaseSeeder::class,
-            ElectricityConsumerSeeder::class,
+            CmsDefaultsSeeder::class,
         ]);
     }
 }
