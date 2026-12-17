@@ -1,7 +1,8 @@
-import { ArrowUpRight, ClipboardCheck, FileText, Layers, Megaphone, MessageSquare, Settings, Users } from 'lucide-react';
+import { ArrowUpRight, ClipboardCheck, FileText, Layers, Megaphone, MessageSquare, ScrollText, Settings, ShieldCheck, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { DASHBOARD_COPY, dashboardText } from '../../content/dashboardTranslations';
+import { TWO_FACTOR_COPY } from '../../content/twoFactorTranslations';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -17,6 +18,8 @@ export default function AdminDashboard() {
         { title: DASHBOARD_COPY[language].common.faqs, description: text.faqsDescription, to: '/admin/cms/faqs', icon: MessageSquare },
         { title: DASHBOARD_COPY[language].common.announcements, description: text.announcementsDescription, to: '/admin/cms/announcements', icon: Megaphone },
         { title: DASHBOARD_COPY[language].common.websiteSettings, description: text.websiteSettingsDescription, to: '/admin/cms/settings', icon: Settings },
+        { title: DASHBOARD_COPY[language].common.systemLogs, description: text.systemLogsDescription, to: '/admin/logs', icon: ScrollText },
+        { title: TWO_FACTOR_COPY[language].admin.navLabel, description: TWO_FACTOR_COPY[language].admin.navDescription, to: '/admin/two-factor', icon: ShieldCheck },
     ];
 
     return (

@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Mail\EmailVerificationMail;
+use App\Notifications\QueuedVerifyEmail;
+use App\Services\EmailLogService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
+use Throwable;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -35,6 +40,8 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_pending_secret',
     ];
 
     protected function casts(): array
@@ -44,6 +51,11 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_pending_secret' => 'encrypted',
+            'two_factor_enabled' => 'boolean',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_used_timestep' => 'integer',
         ];
     }
 
@@ -55,6 +67,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class);
+    }
+
+    public function twoFactorRecoveryCodes(): HasMany
+    {
+        return $this->hasMany(TwoFactorRecoveryCode::class);
+    }
+
+    public function twoFactorChallenges(): HasMany
+    {
+        return $this->hasMany(TwoFactorChallenge::class);
     }
 
     public function province(): BelongsTo
@@ -111,6 +133,50 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasRole('admin') || $this->hasPermission('admin:dashboard');
     }
 
+    public function requiresTwoFactor(): bool
+    {
+        if (! TwoFactorSetting::isGlobalEnabled()) {
+            return false;
+        }
+
+        $this->loadMissing('roles');
+
+        return $this->roles->contains('two_factor_required', true);
+    }
+
+    public function mustVerifyTwoFactorAtLogin(): bool
+    {
+        if (! TwoFactorSetting::isGlobalEnabled()) {
+            return false;
+        }
+
+        return $this->requiresTwoFactor() || (bool) $this->two_factor_enabled;
+    }
+
+    /**
+     * Dispatch the email verification notification through the application queue.
+     */
+    public function sendEmailVerificationNotification(string $emailType = 'signup_verification'): void
+    {
+        $trackingUuid = (string) Str::uuid();
+
+        EmailLogService::recordQueued(
+            recipientEmail: (string) $this->email,
+            emailType: $emailType,
+            userId: $this->id,
+            mailableClass: EmailVerificationMail::class,
+            subject: 'Verify your Punjab Solar Scheme Portal email address',
+            trackingUuid: $trackingUuid,
+        );
+
+        try {
+            $this->notify(new QueuedVerifyEmail($trackingUuid, $emailType));
+        } catch (Throwable $e) {
+            EmailLogService::markFailed($trackingUuid, $e);
+            throw $e;
+        }
+    }
+
     /**
      * Build a consistent API representation including roles, flattened permissions, and location names.
      */
@@ -153,10 +219,15 @@ class User extends Authenticatable implements MustVerifyEmail
                 'name' => $role->name,
                 'display_name' => $role->display_name,
                 'is_system' => $role->is_system,
+                'two_factor_required' => (bool) $role->two_factor_required,
             ])->values()->all(),
             'role_names' => $this->roles->pluck('name')->values()->all(),
             'permissions' => $permissions,
             'is_admin' => $this->isAdmin(),
+            'two_factor_enabled' => (bool) $this->two_factor_enabled,
+            'two_factor_required' => $this->requiresTwoFactor(),
+            'two_factor_global_enabled' => TwoFactorSetting::isGlobalEnabled(),
+            'two_factor_confirmed_at' => $this->two_factor_confirmed_at?->toIso8601String(),
         ];
     }
 }

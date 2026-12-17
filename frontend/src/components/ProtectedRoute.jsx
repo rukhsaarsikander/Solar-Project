@@ -42,8 +42,8 @@ export function GuestRoute({ children }) {
     return children;
 }
 
-export function PermissionRoute({ permission, anyPermissions, children }) {
-    const { isAuthenticated, loading, hasPermission } = useAuth();
+export function PermissionRoute({ permission, anyPermissions, adminOnly = false, children }) {
+    const { isAuthenticated, isAdmin, loading, hasPermission, hasRole } = useAuth();
     const location = useLocation();
 
     if (loading) return <FullPageLoader />;
@@ -52,11 +52,13 @@ export function PermissionRoute({ permission, anyPermissions, children }) {
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
-    const allowed = permission
+    const permissionAllowed = permission
         ? hasPermission(permission)
         : Array.isArray(anyPermissions)
           ? anyPermissions.some((perm) => hasPermission(perm))
           : true;
+
+    const allowed = permissionAllowed && (!adminOnly || hasRole('admin') || isAdmin);
 
     if (!allowed) {
         return (

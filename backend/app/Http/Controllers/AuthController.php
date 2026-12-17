@@ -6,6 +6,9 @@ use App\Mail\PasswordResetMail;
 use App\Models\ActivityLog;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EmailLogService;
+use App\Services\LoginLogService;
+use App\Services\TwoFactorService;
 use App\Support\LocationValidationRules;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
@@ -23,6 +26,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -94,12 +98,12 @@ class AuthController extends Controller
             $user->roles()->syncWithoutDetaching([$defaultRole->id]);
         }
 
-        $verificationEmailSent = true;
+        $verificationEmailQueued = true;
         try {
             event(new Registered($user));
-        } catch (TransportExceptionInterface $e) {
-            $verificationEmailSent = false;
-            Log::error('Failed to send email verification message during registration.', [
+        } catch (Throwable $e) {
+            $verificationEmailQueued = false;
+            Log::error('Failed to queue email verification notification during registration.', [
                 'user_id' => $user->id,
                 'exception_class' => get_class($e),
             ]);
@@ -115,10 +119,11 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'requires_verification' => true,
-            'verification_email_sent' => $verificationEmailSent,
-            'message' => $verificationEmailSent
-                ? 'Registration successful! Please check your email to verify your account before signing in.'
-                : 'Registration successful! Please use the resend verification email option to verify your account.',
+            'verification_email_queued' => $verificationEmailQueued,
+            'verification_email_sent' => false,
+            'message' => $verificationEmailQueued
+                ? 'Registration successful! A verification email has been queued for delivery. Please check your inbox shortly to verify your account before signing in.'
+                : 'Registration successful! We could not queue your verification email right now. Please use the resend verification email option to verify your account.',
             'email' => $user->email,
             'user' => $user->toAuthPayload(),
         ], 201);
@@ -127,6 +132,16 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         if ($captchaError = $this->verifyCaptchaOrFail($request)) {
+            if ($request->filled('email')) {
+                LoginLogService::record(
+                    action: 'failed_login',
+                    status: 'failed',
+                    email: (string) $request->input('email'),
+                    failureReason: 'Invalid or missing CAPTCHA verification.',
+                    request: $request,
+                );
+            }
+
             return $captchaError;
         }
 
@@ -138,6 +153,15 @@ class AuthController extends Controller
         $user = User::query()->where('email', $validated['email'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            LoginLogService::record(
+                action: 'failed_login',
+                status: 'failed',
+                user: $user,
+                email: $validated['email'],
+                failureReason: 'Invalid credentials.',
+                request: $request,
+            );
+
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid email or password.',
@@ -148,6 +172,15 @@ class AuthController extends Controller
         }
 
         if (! $user->is_active) {
+            LoginLogService::record(
+                action: 'failed_login',
+                status: 'failed',
+                user: $user,
+                email: $user->email,
+                failureReason: 'Account disabled.',
+                request: $request,
+            );
+
             return response()->json([
                 'success' => false,
                 'message' => 'Your account has been disabled. Please contact an administrator.',
@@ -156,12 +189,45 @@ class AuthController extends Controller
         }
 
         if (! $user->hasVerifiedEmail()) {
+            LoginLogService::record(
+                action: 'failed_login',
+                status: 'failed',
+                user: $user,
+                email: $user->email,
+                failureReason: 'Email not verified.',
+                request: $request,
+            );
+
             return response()->json([
                 'success' => false,
                 'message' => 'Please verify your email address before signing in.',
                 'code' => 'EMAIL_NOT_VERIFIED',
                 'email' => $user->email,
             ], 403);
+        }
+
+        if ($user->mustVerifyTwoFactorAtLogin()) {
+            $purpose = $user->two_factor_enabled ? 'login' : 'setup';
+            $challengeData = app(TwoFactorService::class)->createChallenge($user, $purpose, $request);
+
+            LoginLogService::record(
+                action: 'two_factor_challenge',
+                status: 'pending',
+                user: $user,
+                email: $user->email,
+                request: $request,
+            );
+
+            return response()->json([
+                'success' => true,
+                'requires_two_factor' => true,
+                'two_factor_setup_required' => $purpose === 'setup',
+                'challenge_token' => $challengeData['challenge_token'],
+                'expires_at' => $challengeData['expires_at'],
+                'message' => $purpose === 'setup'
+                    ? 'Two-factor authentication setup is required for your account before signing in.'
+                    : 'Please enter the 6-digit verification code from your authenticator app.',
+            ]);
         }
 
         $user->forceFill(['last_login_at' => now()])->save();
@@ -172,6 +238,14 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken('auth-token')->plainTextToken;
+
+        LoginLogService::record(
+            action: $user->isAdmin() ? 'admin_login' : 'login',
+            status: 'success',
+            user: $user,
+            email: $user->email,
+            request: $request,
+        );
 
         ActivityLog::record(
             'user.login',
@@ -190,9 +264,17 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $user = $request->user() ?? Auth::guard('web')->user();
 
         if ($user) {
+            LoginLogService::record(
+                action: $user->isAdmin() ? 'admin_logout' : 'logout',
+                status: 'success',
+                user: $user,
+                email: $user->email,
+                request: $request,
+            );
+
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
@@ -249,6 +331,14 @@ class AuthController extends Controller
             $user->markEmailAsVerified();
             event(new Verified($user));
 
+            LoginLogService::record(
+                action: 'email_verified',
+                status: 'success',
+                user: $user,
+                email: $user->email,
+                request: $request,
+            );
+
             ActivityLog::record(
                 'user.email_verified',
                 "Email verified for {$user->email}.",
@@ -286,7 +376,9 @@ class AuthController extends Controller
         if (! $user) {
             return response()->json([
                 'success' => true,
-                'message' => 'If an unverified account matches that email address, a verification link has been sent.',
+                'verification_email_queued' => true,
+                'verification_email_sent' => false,
+                'message' => 'If an unverified account matches that email address, a verification email has been queued for delivery.',
             ]);
         }
 
@@ -299,34 +391,42 @@ class AuthController extends Controller
         }
 
         try {
-            $user->sendEmailVerificationNotification();
-        } catch (TransportExceptionInterface $e) {
-            Log::error('Failed to resend email verification message.', [
+            $user->sendEmailVerificationNotification('resend_verification');
+        } catch (Throwable $e) {
+            Log::error('Failed to queue email verification notification for resend.', [
                 'user_id' => $user->id,
                 'exception_class' => get_class($e),
             ]);
 
             return response()->json([
                 'success' => false,
-                'message' => 'Unable to send verification email right now. Please verify your SMTP configuration and try again.',
+                'verification_email_queued' => false,
+                'verification_email_sent' => false,
+                'message' => 'Unable to queue verification email right now. Please try again shortly.',
             ], 503);
         }
 
         ActivityLog::record(
             'user.verification_resent',
-            "Verification email resent to {$user->email}.",
+            "Verification email queued for resend to {$user->email}.",
             $user->id,
             $request
         );
 
         return response()->json([
             'success' => true,
-            'message' => 'A new verification link has been sent to your email address.',
+            'verification_email_queued' => true,
+            'verification_email_sent' => false,
+            'message' => 'A new verification email has been queued for delivery. Please check your inbox shortly.',
         ]);
     }
 
     public function forgotPassword(Request $request): JsonResponse
     {
+        if ($captchaError = $this->verifyCaptchaOrFail($request)) {
+            return $captchaError;
+        }
+
         $validated = $request->validate([
             'email' => ['required', 'email'],
         ]);
@@ -347,10 +447,23 @@ class AuthController extends Controller
 
             $frontendBase = rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/');
             $resetUrl = $frontendBase.'/reset-password?token='.urlencode($rawToken).'&email='.urlencode($user->email);
+            $trackingUuid = (string) Str::uuid();
+
+            EmailLogService::recordQueued(
+                recipientEmail: $user->email,
+                emailType: 'password_reset',
+                userId: $user->id,
+                mailableClass: PasswordResetMail::class,
+                subject: 'Reset your Job Portal password',
+                trackingUuid: $trackingUuid,
+            );
+            EmailLogService::incrementAttempts($trackingUuid);
 
             try {
-                Mail::to($user->email)->send(new PasswordResetMail($user->name, $resetUrl, $expiresInMinutes));
-            } catch (TransportExceptionInterface $e) {
+                Mail::to($user->email)->send(new PasswordResetMail($user->name, $resetUrl, $expiresInMinutes, $trackingUuid));
+                EmailLogService::markSent($trackingUuid);
+            } catch (Throwable $e) {
+                EmailLogService::markFailed($trackingUuid, $e);
                 DB::table('password_reset_tokens')->where('email', $user->email)->delete();
                 Log::error('Failed to send password reset email.', [
                     'user_id' => $user->id,

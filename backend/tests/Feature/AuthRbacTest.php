@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Mail\EmailVerificationMail;
 use App\Mail\PasswordResetMail;
+use App\Notifications\QueuedVerifyEmail;
 use App\Services\RbacBootstrapService;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +26,19 @@ class AuthRbacTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        RbacBootstrapService::seed(syncRoleDefaults: true);
+    }
+
+    public function test_rbac_seed_requires_a_private_password_when_creating_the_bootstrap_admin(): void
+    {
+        $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
+        $admin->roles()->detach();
+        $admin->delete();
+        config(['app.admin_default_password' => null]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('ADMIN_DEFAULT_PASSWORD');
+
         RbacBootstrapService::seed(syncRoleDefaults: true);
     }
 
@@ -100,6 +114,8 @@ class AuthRbacTest extends TestCase
 
         $registerRes->assertCreated()
             ->assertJsonPath('requires_verification', true)
+            ->assertJsonPath('verification_email_queued', true)
+            ->assertJsonPath('verification_email_sent', false)
             ->assertJsonPath('user.email', 'alice@example.com')
             ->assertJsonPath('user.email_verified', false)
             ->assertJsonPath('user.role_names.0', 'user')
@@ -108,7 +124,7 @@ class AuthRbacTest extends TestCase
         $alice = User::query()->where('email', 'alice@example.com')->firstOrFail();
 
         $verificationUrl = null;
-        Notification::assertSentTo($alice, VerifyEmail::class, function (VerifyEmail $notification) use ($alice, &$verificationUrl): bool {
+        Notification::assertSentTo($alice, QueuedVerifyEmail::class, function (QueuedVerifyEmail $notification) use ($alice, &$verificationUrl): bool {
             $mail = $notification->toMail($alice);
             if (! $mail instanceof EmailVerificationMail) {
                 return false;
@@ -117,6 +133,7 @@ class AuthRbacTest extends TestCase
 
             return str_contains($verificationUrl, '/verify-email/');
         });
+        Notification::assertNotSentTo($alice, VerifyEmail::class);
         $this->assertNotEmpty($verificationUrl);
 
         // Unverified user cannot sign in
@@ -134,12 +151,15 @@ class AuthRbacTest extends TestCase
             ->getJson('/api/dashboard/overview')
             ->assertForbidden();
 
-        // Resend verification email works
+        // Resend verification email queues another notification
         $this->postJson('/api/email/verification-notification', [
             'email' => 'alice@example.com',
-        ])->assertOk();
+        ])->assertOk()
+            ->assertJsonPath('verification_email_queued', true)
+            ->assertJsonPath('verification_email_sent', false);
 
-        Notification::assertSentToTimes($alice, VerifyEmail::class, 2);
+        Notification::assertSentToTimes($alice, QueuedVerifyEmail::class, 2);
+        Notification::assertNotSentTo($alice, VerifyEmail::class);
 
         // Tampered verification URL is rejected
         $parsed = parse_url($verificationUrl);
@@ -206,7 +226,7 @@ class AuthRbacTest extends TestCase
 
         $loginRes = $this->postJson('/api/login', array_merge([
             'email' => 'admin@jobportal.local',
-            'password' => 'Admin@12345',
+            'password' => config('app.admin_default_password'),
         ], $challenge));
 
         $loginRes->assertOk()
@@ -363,9 +383,9 @@ class AuthRbacTest extends TestCase
         $user->forceFill(['email_verified_at' => now()])->save();
         $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
 
-        $forgotRes = $this->postJson('/api/forgot-password', [
+        $forgotRes = $this->postJson('/api/forgot-password', array_merge([
             'email' => 'reset@example.com',
-        ]);
+        ], $this->createTestCaptchaChallenge('fgt11')));
 
         $forgotRes->assertOk()
             ->assertJsonMissingPath('dev_reset_preview');
@@ -384,9 +404,9 @@ class AuthRbacTest extends TestCase
         });
         $this->assertNotEmpty($token);
 
-        $missingEmailRes = $this->postJson('/api/forgot-password', [
+        $missingEmailRes = $this->postJson('/api/forgot-password', array_merge([
             'email' => 'missing@example.com',
-        ]);
+        ], $this->createTestCaptchaChallenge('fgt22')));
         $missingEmailRes->assertOk()
             ->assertJsonPath('message', $forgotRes->json('message'));
         Mail::assertNotSent(
@@ -418,5 +438,49 @@ class AuthRbacTest extends TestCase
             'email' => 'reset@example.com',
             'password' => 'NewPassword123!',
         ], $challenge))->assertOk();
+    }
+
+    public function test_forgot_password_requires_a_valid_captcha_before_processing_email(): void
+    {
+        Mail::fake();
+
+        $user = User::query()->create([
+            'name' => 'Captcha Reset User',
+            'email' => 'captcha-reset@example.com',
+            'phone' => '03441112234',
+            'password' => 'OldPassword123!',
+            'is_active' => true,
+            'country' => 'Other',
+        ]);
+
+        $this->postJson('/api/forgot-password', [
+            'email' => $user->email,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['captcha', 'captcha_key']);
+
+        $emptyChallenge = $this->createTestCaptchaChallenge('good1');
+        $emptyChallenge['captcha'] = '';
+        $this->postJson('/api/forgot-password', array_merge([
+            'email' => $user->email,
+        ], $emptyChallenge))->assertStatus(422)
+            ->assertJsonValidationErrors(['captcha']);
+
+        $challenge = $this->createTestCaptchaChallenge('good1');
+        $challenge['captcha'] = 'wrong';
+        $this->postJson('/api/forgot-password', array_merge([
+            'email' => $user->email,
+        ], $challenge))->assertStatus(422)
+            ->assertJsonValidationErrors(['captcha']);
+
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        Mail::assertNothingSent();
+    }
+
+    public function test_captcha_endpoint_generates_a_new_challenge_for_refresh(): void
+    {
+        $firstChallenge = $this->getJson('/api/captcha')->assertOk();
+        $secondChallenge = $this->getJson('/api/captcha')->assertOk();
+
+        $this->assertNotSame($firstChallenge->json('key'), $secondChallenge->json('key'));
     }
 }

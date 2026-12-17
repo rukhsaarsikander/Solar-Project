@@ -10,13 +10,12 @@ return new class extends Migration
     {
         if (! Schema::hasTable('tbl_province')) {
             Schema::create('tbl_province', function (Blueprint $table) {
-                $table->integer('id')->autoIncrement();
+                $table->increments('id');
                 $table->string('name')->nullable();
                 $table->string('urdu_name')->nullable();
                 $table->integer('created_by')->nullable();
                 $table->integer('created')->nullable();
                 $table->char('status', 1)->nullable()->default('Y');
-                $table->primary('id');
                 $table->engine('InnoDB');
                 $table->charset('utf8mb3');
                 $table->collation('utf8mb3_general_ci');
@@ -25,7 +24,7 @@ return new class extends Migration
 
         if (! Schema::hasTable('tbl_division')) {
             Schema::create('tbl_division', function (Blueprint $table) {
-                $table->integer('id')->autoIncrement();
+                $table->increments('id');
                 $table->string('name')->nullable();
                 $table->string('urdu_name')->nullable();
                 $table->integer('province_id')->nullable();
@@ -34,7 +33,6 @@ return new class extends Migration
                 $table->enum('status', ['Y', 'N'])->nullable()->default('N');
                 $table->integer('updated_at')->nullable();
                 $table->integer('updated_by')->nullable();
-                $table->primary('id');
                 $table->engine('InnoDB');
                 $table->charset('utf8mb4');
                 $table->collation('utf8mb4_bin');
@@ -43,7 +41,7 @@ return new class extends Migration
 
         if (! Schema::hasTable('tbl_district')) {
             Schema::create('tbl_district', function (Blueprint $table) {
-                $table->integer('Id')->autoIncrement();
+                $table->increments('Id');
                 $table->string('district_name')->nullable(false);
                 $table->string('urdu_name')->nullable();
                 $table->string('district_code', 10)->nullable();
@@ -56,7 +54,6 @@ return new class extends Migration
                 $table->integer('created_by')->nullable();
                 $table->integer('updated')->nullable();
                 $table->integer('updated_by')->nullable();
-                $table->primary('Id');
                 $table->index('active', 'active');
                 $table->index('division_id', 'division_id');
                 $table->index(['province_id', 'active'], 'idx_tbl_district_province_active');
@@ -69,7 +66,7 @@ return new class extends Migration
 
         if (! Schema::hasTable('tbl_tehsil')) {
             Schema::create('tbl_tehsil', function (Blueprint $table) {
-                $table->integer('id')->autoIncrement();
+                $table->increments('id');
                 $table->string('name');
                 $table->string('urdu_name')->nullable();
                 $table->unsignedInteger('province_id');
@@ -81,7 +78,6 @@ return new class extends Migration
                 $table->integer('created_by')->nullable();
                 $table->integer('updated_by')->nullable();
                 $table->enum('active', ['Y', 'N'])->default('Y');
-                $table->primary('id');
                 $table->engine('InnoDB');
                 $table->charset('utf8mb4');
                 $table->collation('utf8mb4_unicode_ci');

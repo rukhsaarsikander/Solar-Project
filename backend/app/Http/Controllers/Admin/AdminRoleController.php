@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Role;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -81,6 +82,16 @@ class AdminRoleController extends Controller
 
         if (! empty($validated['permission_ids'])) {
             $role->permissions()->sync($validated['permission_ids']);
+            $assignedIds = collect($validated['permission_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            AuditLogService::recordCustom(
+                action: 'permissions_updated',
+                module: 'roles',
+                subject: $role,
+                subjectId: $role->id,
+                oldValues: ['permission_ids' => []],
+                newValues: ['permission_ids' => $assignedIds],
+                description: "Assigned permissions to role '{$role->name}'.",
+            );
         }
 
         ActivityLog::record(
@@ -121,7 +132,21 @@ class AdminRoleController extends Controller
         ]);
 
         if ($request->has('permission_ids')) {
+            $oldPermIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $newPermIds = collect($validated['permission_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
             $role->permissions()->sync($validated['permission_ids'] ?? []);
+
+            if ($oldPermIds !== $newPermIds) {
+                AuditLogService::recordCustom(
+                    action: 'permissions_updated',
+                    module: 'roles',
+                    subject: $role,
+                    subjectId: $role->id,
+                    oldValues: ['permission_ids' => $oldPermIds],
+                    newValues: ['permission_ids' => $newPermIds],
+                    description: "Updated permissions for role '{$role->name}'.",
+                );
+            }
         }
 
         ActivityLog::record(
@@ -146,7 +171,21 @@ class AdminRoleController extends Controller
             'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')],
         ]);
 
+        $oldPermIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $newPermIds = collect($validated['permission_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
         $role->permissions()->sync($validated['permission_ids']);
+
+        if ($oldPermIds !== $newPermIds) {
+            AuditLogService::recordCustom(
+                action: 'permissions_updated',
+                module: 'roles',
+                subject: $role,
+                subjectId: $role->id,
+                oldValues: ['permission_ids' => $oldPermIds],
+                newValues: ['permission_ids' => $newPermIds],
+                description: "Synced permissions for role '{$role->name}'.",
+            );
+        }
 
         ActivityLog::record(
             'admin.role_permissions_synced',

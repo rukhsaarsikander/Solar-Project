@@ -16,6 +16,7 @@ class PasswordResetMail extends Mailable
         public readonly string $userName,
         public readonly string $resetUrl,
         public readonly int $expiresInMinutes = 60,
+        public ?string $trackingUuid = null,
     ) {
     }
 

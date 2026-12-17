@@ -10,14 +10,14 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\WebsiteSetting;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CmsContentTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     public function test_install_provides_editable_homepage_content_and_faqs(): void
     {

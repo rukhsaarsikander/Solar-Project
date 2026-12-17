@@ -2,10 +2,12 @@ import { ArrowLeft, ArrowRight, MailCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AuthShell from '../components/AuthShell';
+import CaptchaField from '../components/CaptchaField';
 import { Field } from '../components/FormFields';
 import { AUTH_COPY, translateAuthMessage, validateAuthForm } from '../content/authTranslations';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import { useCaptcha } from '../hooks/useCaptcha';
 import api from '../servicess/api';
 import { extractApiErrors } from '../utils/locationHelpers';
 
@@ -19,6 +21,14 @@ export default function ForgotPassword() {
     const [errors, setErrors] = useState({});
     const [message, setMessage] = useState('');
     const [loading, setLoading] = useState(false);
+    const {
+        captchaImg,
+        captchaKey,
+        captchaValue,
+        setCaptchaValue,
+        captchaLoading,
+        refreshCaptcha,
+    } = useCaptcha();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -32,7 +42,11 @@ export default function ForgotPassword() {
         setLoading(true);
 
         try {
-            const response = await api.post('/api/forgot-password', { email });
+            const response = await api.post('/api/forgot-password', {
+                email,
+                captcha: captchaValue,
+                captcha_key: captchaKey,
+            });
             setMessage(response.data.message);
             toast.success('If an account matches that email, reset instructions are on the way.');
         } catch (error) {
@@ -44,6 +58,7 @@ export default function ForgotPassword() {
                     ur: translateAuthMessage(parsed.bannerMessage, 'ur', '', true),
                 });
             }
+            refreshCaptcha();
         } finally {
             setLoading(false);
         }
@@ -108,6 +123,18 @@ export default function ForgotPassword() {
                     placeholder={text.emailPlaceholder}
                     language={language}
                     variant="solar"
+                />
+
+                <CaptchaField
+                    captchaImg={captchaImg}
+                    captchaValue={captchaValue}
+                    onChange={(e) => {
+                        setCaptchaValue(e.target.value);
+                        setErrors((prev) => ({ ...prev, captcha: [] }));
+                    }}
+                    onRefresh={refreshCaptcha}
+                    loading={captchaLoading}
+                    errors={errors}
                 />
 
                 <button

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\AuditLogService;
 use App\Support\LocationValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,18 @@ class AdminUserController extends Controller
         $user->forceFill(['email_verified_at' => now()])->save();
         $user->roles()->sync($roleIds);
 
+        $normalizedRoleIds = array_values(array_map('intval', $roleIds));
+        sort($normalizedRoleIds);
+        AuditLogService::recordCustom(
+            action: 'roles_updated',
+            module: 'users',
+            subject: $user,
+            subjectId: $user->id,
+            oldValues: ['role_ids' => []],
+            newValues: ['role_ids' => $normalizedRoleIds],
+            description: "Assigned initial roles for user {$user->email}.",
+        );
+
         ActivityLog::record(
             'admin.user_created',
             "Admin created user {$user->name} ({$user->email}).",
@@ -151,8 +164,23 @@ class AdminUserController extends Controller
         $roleIds = $validated['role_ids'];
         unset($validated['role_ids']);
 
+        $oldRoleIds = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $newRoleIds = collect($roleIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+
         $user->update($validated);
         $user->roles()->sync($roleIds);
+
+        if ($oldRoleIds !== $newRoleIds) {
+            AuditLogService::recordCustom(
+                action: 'roles_updated',
+                module: 'users',
+                subject: $user,
+                subjectId: $user->id,
+                oldValues: ['role_ids' => $oldRoleIds],
+                newValues: ['role_ids' => $newRoleIds],
+                description: "Updated role assignments for user {$user->email}.",
+            );
+        }
 
         if (! $user->is_active) {
             $user->tokens()->delete();

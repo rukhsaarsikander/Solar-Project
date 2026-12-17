@@ -113,6 +113,13 @@ class RbacBootstrapService
             'description' => 'Approve or reject solar scheme applications and add admin remarks.',
             'is_system' => true,
         ],
+        [
+            'name' => 'two_factor:manage',
+            'display_name' => 'Manage Two-Factor Authentication',
+            'module' => 'security',
+            'description' => 'Configure global 2FA policy, mandatory roles, and inspect user 2FA status.',
+            'is_system' => true,
+        ],
     ];
 
     /**
@@ -141,6 +148,8 @@ class RbacBootstrapService
             if ($needsRoles || $needsPermissions || $needsAdmin) {
                 self::seed(syncRoleDefaults: $needsRoles || $needsPermissions);
             }
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             // Avoid breaking artisan boot or unit test setup before migrations run
             Log::debug('RBAC bootstrap skipped: '.$e->getMessage());
@@ -152,6 +161,34 @@ class RbacBootstrapService
      */
     public static function seed(bool $syncRoleDefaults = true, ?callable $consoleLogger = null): void
     {
+        AuditLogService::withoutAuditing(function () use ($syncRoleDefaults, $consoleLogger): void {
+            self::performSeed($syncRoleDefaults, $consoleLogger);
+        });
+    }
+
+    private static function performSeed(bool $syncRoleDefaults = true, ?callable $consoleLogger = null): void
+    {
+        $adminEmail = config('app.admin_default_email');
+        $adminPhone = config('app.admin_default_phone');
+        $hasAdmin = User::query()
+            ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
+            ->exists();
+        $adminUser = $hasAdmin
+            ? null
+            : User::query()->where('email', $adminEmail)->first();
+        $adminPassword = null;
+
+        if (! $hasAdmin && ! $adminUser) {
+            $configuredPassword = config('app.admin_default_password');
+            if (! is_string($configuredPassword) || mb_strlen(trim($configuredPassword)) < 16) {
+                throw new \InvalidArgumentException(
+                    'Set ADMIN_DEFAULT_PASSWORD in the private environment to a value of at least 16 characters before creating the bootstrap administrator.'
+                );
+            }
+
+            $adminPassword = trim($configuredPassword);
+        }
+
         $permissionIdsByName = [];
 
         foreach (self::DEFAULT_PERMISSIONS as $permData) {
@@ -197,18 +234,7 @@ class RbacBootstrapService
             $existingUser->roles()->syncWithoutDetaching([$userRole->id]);
         }
 
-        // Create default admin account if none exists
-        $hasAdmin = User::query()
-            ->whereHas('roles', fn ($q) => $q->where('name', 'admin'))
-            ->exists();
-
         if (! $hasAdmin) {
-            $adminEmail = env('ADMIN_DEFAULT_EMAIL', 'admin@jobportal.local');
-            $adminPassword = env('ADMIN_DEFAULT_PASSWORD', 'Admin@12345');
-            $adminPhone = env('ADMIN_DEFAULT_PHONE', '03000000000');
-
-            $adminUser = User::query()->where('email', $adminEmail)->first();
-
             if (! $adminUser) {
                 $adminUser = User::query()->create([
                     'name' => 'System Administrator',
@@ -225,7 +251,7 @@ class RbacBootstrapService
 
             $adminUser->roles()->syncWithoutDetaching([$adminRole->id]);
 
-           $notice = sprintf('[RBAC Seed] Default Admin Account ready -> Email: %s', $adminEmail);
+            $notice = sprintf('[RBAC Seed] Default Admin Account ready -> Email: %s', $adminEmail);
 
             Log::info($notice);
             if ($consoleLogger) {

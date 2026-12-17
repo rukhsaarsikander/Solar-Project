@@ -56,6 +56,12 @@ return [
 
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
+    'admin_default_email' => env('ADMIN_DEFAULT_EMAIL', 'admin@jobportal.local'),
+
+    'admin_default_password' => env('ADMIN_DEFAULT_PASSWORD'),
+
+    'admin_default_phone' => env('ADMIN_DEFAULT_PHONE', '03000000000'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

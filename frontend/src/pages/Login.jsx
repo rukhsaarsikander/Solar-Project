@@ -62,6 +62,18 @@ export default function Login() {
                 captcha_key: captchaKey,
             });
 
+            if (data.requires_two_factor) {
+                navigate('/2fa/verify', {
+                    replace: true,
+                    state: {
+                        challengeToken: data.challenge_token,
+                        setupRequired: Boolean(data.two_factor_setup_required),
+                        from: location.state?.from,
+                    },
+                });
+                return;
+            }
+
             toast.success(`Welcome back, ${data.user.name}!`);
 
             const destination = location.state?.from?.pathname;

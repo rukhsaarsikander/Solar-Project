@@ -2,16 +2,19 @@
 
 use App\Http\Controllers\Admin\AdminApplicationController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminLogController;
 use App\Http\Controllers\Admin\AdminPermissionController;
 use App\Http\Controllers\Admin\AdminRoleController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\SchemePhaseController;
+use App\Http\Controllers\Admin\TwoFactorSettingsController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CaptchaController;
 use App\Http\Controllers\ElectricityConsumerController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SolarApplicationController;
+use App\Http\Controllers\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\CmsPageController;
 use App\Http\Controllers\Admin\CmsManagementController;
@@ -44,6 +47,13 @@ Route::post('/email/verification-notification', [AuthController::class, 'resendV
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
 Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
+// Public Pending-Login Two-Factor Authentication Challenge Endpoints (Rate-Limited)
+Route::middleware('throttle:10,1')->prefix('2fa')->group(function () {
+    Route::post('/verify', [TwoFactorController::class, 'verifyLoginChallenge']);
+    Route::post('/challenge/setup', [TwoFactorController::class, 'beginChallengeSetup']);
+    Route::post('/challenge/confirm-setup', [TwoFactorController::class, 'confirmChallengeSetup']);
+});
+
 // Public CMS Content
 Route::get('/public/pages', [PublicCmsPageController::class, 'index']);
 Route::get('/public/pages/{slug}', [PublicCmsPageController::class, 'show']);
@@ -63,6 +73,19 @@ Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
         ->middleware('permission:profile:update');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
         ->middleware('permission:profile:update');
+
+    // Authenticated User Two-Factor Authentication Management
+    Route::prefix('2fa')->group(function () {
+        Route::get('/status', [TwoFactorController::class, 'status']);
+        Route::post('/setup', [TwoFactorController::class, 'setup'])
+            ->middleware('throttle:10,1');
+        Route::post('/confirm', [TwoFactorController::class, 'confirm'])
+            ->middleware('throttle:10,1');
+        Route::post('/disable', [TwoFactorController::class, 'disable'])
+            ->middleware('throttle:10,1');
+        Route::post('/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])
+            ->middleware('throttle:6,1');
+    });
 
     // Solar Scheme Active Phases, Consumer Lookup & User Applications
     Route::get('/scheme-phases/active', [SchemePhaseController::class, 'active'])
@@ -107,6 +130,15 @@ Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
         });
         Route::get('/metrics', [AdminDashboardController::class, 'metrics'])
             ->middleware('permission:admin:dashboard');
+
+        // System Logs (Admin Role Only)
+        Route::middleware(['role:admin', 'permission:admin:dashboard'])->prefix('logs')->group(function () {
+            Route::get('/email', [AdminLogController::class, 'emailLogs']);
+            Route::get('/email/{emailLog}', [AdminLogController::class, 'showEmailLog']);
+            Route::get('/auth', [AdminLogController::class, 'loginLogs']);
+            Route::get('/audit', [AdminLogController::class, 'auditLogs']);
+            Route::get('/audit/{auditLog}', [AdminLogController::class, 'showAuditLog']);
+        });
 
         // Scheme Phase Management
         Route::get('/phases', [SchemePhaseController::class, 'index'])
@@ -169,6 +201,13 @@ Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
             ->middleware('permission:permissions:manage');
         Route::delete('/permissions/{permission}', [AdminPermissionController::class, 'destroy'])
             ->middleware('permission:permissions:manage');
+
+        // Two-Factor Authentication Configuration
+        Route::middleware('permission:two_factor:manage')->prefix('two-factor')->group(function () {
+            Route::get('/settings', [TwoFactorSettingsController::class, 'index']);
+            Route::put('/settings', [TwoFactorSettingsController::class, 'update']);
+            Route::get('/users', [TwoFactorSettingsController::class, 'users']);
+        });
 
 
     });

@@ -7,7 +7,9 @@ import {
     FileText,
     Megaphone,
     MessageSquare,
+    ScrollText,
     Settings,
+    ShieldCheck,
     SunMedium,
     UserCheck,
     UserRound,
@@ -19,6 +21,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { fallbackSettings, localizedSettingValue } from '../content/solarCmsFallback';
 import { DASHBOARD_COPY } from '../content/dashboardTranslations';
+import { TWO_FACTOR_COPY } from '../content/twoFactorTranslations';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -86,6 +89,21 @@ export default function DashboardLayout({ title, subtitle, children }) {
                 label: common.websiteSettings,
                 to: '/admin/cms/settings',
                 icon: Settings,
+            },
+            {
+                label: common.systemLogs,
+                to: '/admin/logs',
+                icon: ScrollText,
+            },
+            {
+                label: TWO_FACTOR_COPY[language].admin.navLabel,
+                to: '/admin/two-factor',
+                icon: ShieldCheck,
+            },
+            {
+                label: common.profile,
+                to: '/profile',
+                icon: UserRound,
             },
         ]
         : [

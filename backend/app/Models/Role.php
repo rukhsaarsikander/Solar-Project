@@ -15,12 +15,14 @@ class Role extends Model
         'display_name',
         'description',
         'is_system',
+        'two_factor_required',
     ];
 
     protected function casts(): array
     {
         return [
             'is_system' => 'boolean',
+            'two_factor_required' => 'boolean',
         ];
     }
 

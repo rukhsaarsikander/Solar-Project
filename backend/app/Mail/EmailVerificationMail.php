@@ -16,6 +16,7 @@ class EmailVerificationMail extends Mailable
         public readonly string $userName,
         public readonly string $verificationUrl,
         public readonly int $expiresInMinutes = 60,
+        public ?string $trackingUuid = null,
     ) {
     }
 

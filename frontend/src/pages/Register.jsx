@@ -84,16 +84,22 @@ export default function Register() {
 
             if (data.requires_verification || !data.token) {
                 const verificationEmail = data.email || form.email;
-                toast.success(
+                const verificationEmailQueued =
+                    (data.verification_email_queued ?? data.verification_email_sent) !== false;
+                const toastMessage =
                     language === 'ur'
                         ? translateAuthMessage(data.message, language)
-                        : data.message || text.success
-                );
+                        : data.message || text.success;
+                if (verificationEmailQueued) {
+                    toast.success(toastMessage);
+                } else {
+                    toast.error(toastMessage);
+                }
                 navigate(`/verify-email?email=${encodeURIComponent(verificationEmail)}`, {
                     replace: true,
                     state: {
                         email: verificationEmail,
-                        verificationEmailSent: data.verification_email_sent !== false,
+                        verificationEmailQueued,
                     },
                 });
                 return;

@@ -12,17 +12,20 @@ import PublicCmsPage from './pages/PublicCmsPage';
 import Register from './pages/Register';
 import ResetPassword from './pages/ResetPassword';
 import SolarApplication from './pages/SolarApplication';
+import TwoFactorVerify from './pages/TwoFactorVerify';
 import UserDashboard from './pages/UserDashboard';
 import VerifyEmail from './pages/VerifyEmail';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ApplicationManagement from './pages/admin/ApplicationManagement';
 import PhaseManagement from './pages/admin/PhaseManagement';
 import RoleManagement from './pages/admin/RoleManagement';
+import TwoFactorSettings from './pages/admin/TwoFactorSettings';
 import UserManagement from './pages/admin/UserManagement';
 import CmsPages from './pages/admin/CmsPages';
 import CmsPageSections from './pages/admin/CmsPageSections';
 import CmsEntries from './pages/admin/CmsEntries';
 import CmsSettings from './pages/admin/CmsSettings';
+import SystemLogs from './pages/admin/SystemLogs';
 
 function App() {
     return (
@@ -40,6 +43,14 @@ function App() {
                             element={
                                 <GuestRoute>
                                     <Login />
+                                </GuestRoute>
+                            }
+                        />
+                        <Route
+                            path="/2fa/verify"
+                            element={
+                                <GuestRoute>
+                                    <TwoFactorVerify />
                                 </GuestRoute>
                             }
                         />
@@ -165,6 +176,30 @@ function App() {
                             element={
                                 <PermissionRoute permission="cms:pages">
                                     <CmsSettings />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/logs"
+                            element={
+                                <PermissionRoute permission="admin:dashboard" adminOnly>
+                                    <Navigate to="/admin/logs/email" replace />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/logs/:tab"
+                            element={
+                                <PermissionRoute permission="admin:dashboard" adminOnly>
+                                    <SystemLogs />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="/admin/two-factor"
+                            element={
+                                <PermissionRoute permission="two_factor:manage">
+                                    <TwoFactorSettings />
                                 </PermissionRoute>
                             }
                         />

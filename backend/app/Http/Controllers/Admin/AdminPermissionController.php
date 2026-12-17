@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\AuditLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -106,6 +107,16 @@ class AdminPermissionController extends Controller
 
         if (! empty($validated['role_ids'])) {
             $permission->roles()->sync($validated['role_ids']);
+            $newRoleIds = collect($validated['role_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            AuditLogService::recordCustom(
+                action: 'permissions_updated',
+                module: 'permissions',
+                subject: $permission,
+                subjectId: $permission->id,
+                oldValues: ['role_ids' => []],
+                newValues: ['role_ids' => $newRoleIds],
+                description: "Assigned roles to permission '{$permission->name}'.",
+            );
         }
 
         ActivityLog::record(
@@ -152,7 +163,21 @@ class AdminPermissionController extends Controller
         ]);
 
         if ($request->has('role_ids')) {
+            $oldRoleIds = $permission->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $newRoleIds = collect($validated['role_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
             $permission->roles()->sync($validated['role_ids'] ?? []);
+
+            if ($oldRoleIds !== $newRoleIds) {
+                AuditLogService::recordCustom(
+                    action: 'permissions_updated',
+                    module: 'permissions',
+                    subject: $permission,
+                    subjectId: $permission->id,
+                    oldValues: ['role_ids' => $oldRoleIds],
+                    newValues: ['role_ids' => $newRoleIds],
+                    description: "Updated role assignments for permission '{$permission->name}'.",
+                );
+            }
         }
 
         ActivityLog::record(
@@ -182,7 +207,21 @@ class AdminPermissionController extends Controller
             foreach ($validated['matrix'] as $roleId => $permissionIds) {
                 $role = Role::query()->find($roleId);
                 if ($role) {
+                    $oldPermIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                    $newPermIds = collect($permissionIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
                     $role->permissions()->sync($permissionIds);
+
+                    if ($oldPermIds !== $newPermIds) {
+                        AuditLogService::recordCustom(
+                            action: 'permissions_updated',
+                            module: 'roles',
+                            subject: $role,
+                            subjectId: $role->id,
+                            oldValues: ['permission_ids' => $oldPermIds],
+                            newValues: ['permission_ids' => $newPermIds],
+                            description: "Updated role-permission matrix for role '{$role->name}'.",
+                        );
+                    }
                 }
             }
 
@@ -206,7 +245,21 @@ class AdminPermissionController extends Controller
         ]);
 
         $permission = Permission::query()->findOrFail($validated['permission_id']);
+        $oldRoleIds = $permission->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $newRoleIds = collect($validated['role_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
         $permission->roles()->sync($validated['role_ids']);
+
+        if ($oldRoleIds !== $newRoleIds) {
+            AuditLogService::recordCustom(
+                action: 'permissions_updated',
+                module: 'permissions',
+                subject: $permission,
+                subjectId: $permission->id,
+                oldValues: ['role_ids' => $oldRoleIds],
+                newValues: ['role_ids' => $newRoleIds],
+                description: "Updated role assignments for permission '{$permission->name}'.",
+            );
+        }
 
         ActivityLog::record(
             'admin.permission_assigned',

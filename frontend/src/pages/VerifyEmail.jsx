@@ -20,12 +20,20 @@ export default function VerifyEmail() {
     const [searchParams] = useSearchParams();
 
     const initialEmail = location.state?.email || searchParams.get('email') || '';
+    const queueFailedOnRegister = location.state?.verificationEmailQueued === false;
     const isInvalidRedirect = searchParams.get('status') === 'invalid';
     const hasLinkParams = Boolean(id && hash);
 
     const [email, setEmail] = useState(initialEmail);
     const [errors, setErrors] = useState({});
-    const [banner, setBanner] = useState({ type: '', message: '' });
+    const [banner, setBanner] = useState(() =>
+        queueFailedOnRegister
+            ? {
+                  type: 'error',
+                  message: text.queueFailedNotice,
+              }
+            : { type: '', message: '' }
+    );
     const [resending, setResending] = useState(false);
 
     const [verificationState, setVerificationState] = useState(() => {

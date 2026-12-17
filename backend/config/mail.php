@@ -39,6 +39,9 @@ return [
 
         'smtp' => [
             'transport' => 'smtp',
+            // Laravel 13 / Symfony Mailer uses MAIL_SCHEME (not the legacy
+            // MAIL_ENCRYPTION key). Leave this null for SMTP with automatic
+            // STARTTLS (Mailtrap port 2525), or use "smtps" for implicit TLS.
             'scheme' => env('MAIL_SCHEME'),
             'url' => env('MAIL_URL'),
             'host' => env('MAIL_HOST', '127.0.0.1'),

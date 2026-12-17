@@ -5,12 +5,15 @@ import {
     Lock,
     MapPin,
     Shield,
+    ShieldCheck,
     User as UserIcon,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import DashboardLayout from '../components/DashboardLayout';
 import { Field, TextareaField } from '../components/FormFields';
 import LocationFields from '../components/LocationFields';
+import SecuritySettings from '../components/SecuritySettings';
+import { TWO_FACTOR_COPY } from '../content/twoFactorTranslations';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
@@ -253,6 +256,18 @@ export default function Profile() {
                                     <Lock className="size-4" />
                                     <span>Change Password</span>
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('security')}
+                                    className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                        activeTab === 'security'
+                                            ? 'bg-teal-700 text-white'
+                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                                    }`}
+                                >
+                                    <ShieldCheck className="size-4" />
+                                    <span>{TWO_FACTOR_COPY[language].profile.tabLabel}</span>
+                                </button>
                             </div>
 
                             {!canUpdateProfile && (
@@ -262,7 +277,9 @@ export default function Profile() {
                             )}
                         </div>
 
-                        {activeTab === 'profile' ? (
+                        {activeTab === 'security' ? (
+                            <SecuritySettings onStatusUpdated={loadOverview} />
+                        ) : activeTab === 'profile' ? (
                             <form className="space-y-6" onSubmit={handleProfileSubmit}>
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <Field

@@ -43,11 +43,22 @@ export function AuthProvider({ children }) {
     const login = useCallback(async (credentials) => {
         await api.get('/sanctum/csrf-cookie');
         const response = await api.post('/api/login', credentials);
-        if (response.data.token) {
-            setAuthToken(response.data.token);
+        if (!response.data.requires_two_factor) {
+            if (response.data.token) {
+                setAuthToken(response.data.token);
+            }
+            setUser(response.data.user);
         }
-        setUser(response.data.user);
         return response.data;
+    }, []);
+
+    const completeTwoFactorLogin = useCallback((data) => {
+        if (data?.token) {
+            setAuthToken(data.token);
+        }
+        if (data?.user) {
+            setUser(data.user);
+        }
     }, []);
 
     const register = useCallback(async (payload) => {
@@ -100,6 +111,7 @@ export function AuthProvider({ children }) {
                 hasRole,
                 hasPermission,
                 login,
+                completeTwoFactorLogin,
                 register,
                 logout,
                 refreshUser,
