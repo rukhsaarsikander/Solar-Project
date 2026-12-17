@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             RbacSeeder::class,
             SchemePhaseSeeder::class,
             CmsDefaultsSeeder::class,
+            TwoFactorSettingsSeeder::class,
         ]);
     }
 }
