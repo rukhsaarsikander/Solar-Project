@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Spatie\Permission\PermissionRegistrar;
 
 class AdminRoleController extends Controller
 {
@@ -61,16 +62,18 @@ class AdminRoleController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        return response()->json(['success' => false, 'message' => 'The five system roles are fixed. Configure their permissions instead.'], 422);
+
         $request->merge([
             'name' => Str::slug((string) $request->input('name', ''), '_'),
         ]);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9_-]+$/', Rule::unique('roles', 'name')],
+            'name' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9_-]+$/', Rule::unique('roles', 'name')->whereNull('deleted_at')],
             'display_name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'permission_ids' => ['sometimes', 'array'],
-            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')],
+            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')->whereNull('deleted_at')],
         ]);
 
         $role = Role::query()->create([
@@ -111,6 +114,9 @@ class AdminRoleController extends Controller
 
     public function update(Request $request, Role $role): JsonResponse
     {
+        if ($role->name === 'super-admin') {
+            return response()->json(['success' => false, 'message' => 'The Super Admin role is protected and cannot be modified.'], 403);
+        }
         $slugInput = $role->is_system
             ? $role->name
             : Str::slug((string) $request->input('name', $role->name), '_');
@@ -118,11 +124,11 @@ class AdminRoleController extends Controller
         $request->merge(['name' => $slugInput]);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9_-]+$/', Rule::unique('roles', 'name')->ignore($role->id)],
+            'name' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9_-]+$/', Rule::unique('roles', 'name')->whereNull('deleted_at')->ignore($role->id)],
             'display_name' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
             'permission_ids' => ['sometimes', 'array'],
-            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')],
+            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')->whereNull('deleted_at')],
         ]);
 
         $role->update([
@@ -131,10 +137,13 @@ class AdminRoleController extends Controller
             'description' => $validated['description'] ?? null,
         ]);
 
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
         if ($request->has('permission_ids')) {
             $oldPermIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $newPermIds = collect($validated['permission_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
-            $role->permissions()->sync($validated['permission_ids'] ?? []);
+            $role->syncPermissions($validated['permission_ids'] ?? []);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
 
             if ($oldPermIds !== $newPermIds) {
                 AuditLogService::recordCustom(
@@ -166,14 +175,18 @@ class AdminRoleController extends Controller
 
     public function syncPermissions(Request $request, Role $role): JsonResponse
     {
+        if ($role->name === 'super-admin') {
+            return response()->json(['success' => false, 'message' => 'Super Admin always has every permission and cannot be restricted.'], 403);
+        }
         $validated = $request->validate([
             'permission_ids' => ['required', 'array'],
-            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')],
+            'permission_ids.*' => ['integer', Rule::exists('permissions', 'id')->whereNull('deleted_at')],
         ]);
 
         $oldPermIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $newPermIds = collect($validated['permission_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
-        $role->permissions()->sync($validated['permission_ids']);
+        $role->syncPermissions($validated['permission_ids']);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         if ($oldPermIds !== $newPermIds) {
             AuditLogService::recordCustom(
@@ -202,12 +215,115 @@ class AdminRoleController extends Controller
         ]);
     }
 
+    public function trashed(Request $request): JsonResponse
+    {
+        $this->ensureSuperAdmin($request);
+
+        $perPage = min(max((int) $request->integer('per_page', 12), 1), 100);
+        $search = trim((string) $request->input('search', ''));
+
+        $query = Role::onlyTrashed()
+            ->with('permissions:id,name,display_name,module')
+            ->withCount(['users', 'permissions'])
+            ->orderByDesc('deleted_at');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('display_name', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%");
+            });
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        return response()->json([
+            'success' => true,
+            'data' => $paginator->items(),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
     public function destroy(Request $request, Role $role): JsonResponse
     {
-        if ($role->is_system) {
+        if ($role->name === 'super-admin' || $role->is_system) {
             return response()->json([
                 'success' => false,
-                'message' => 'Core system roles cannot be deleted.',
+                'message' => 'Core system roles and Super Admin cannot be deleted.',
+            ], 422);
+        }
+
+        $roleName = $role->display_name;
+        $roleId = $role->id;
+
+        $role->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        ActivityLog::record(
+            'admin.role_soft_deleted',
+            "Admin moved custom role '{$roleName}' to trash.",
+            $request->user()->id,
+            $request,
+            ['deleted_role_id' => $roleId]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role moved to trash successfully.',
+        ]);
+    }
+
+    public function restore(Request $request, int $id): JsonResponse
+    {
+        $this->ensureSuperAdmin($request);
+
+        $role = Role::onlyTrashed()->findOrFail($id);
+
+        $duplicateExists = Role::query()
+            ->where('name', $role->name)
+            ->where('guard_name', $role->guard_name)
+            ->exists();
+
+        if ($duplicateExists) {
+            return response()->json([
+                'success' => false,
+                'message' => "Cannot restore role '{$role->display_name}' because an active role with slug '{$role->name}' already exists.",
+            ], 422);
+        }
+
+        $role->restore();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        ActivityLog::record(
+            'admin.role_restored',
+            "Super Admin restored role '{$role->display_name}' ({$role->name}).",
+            $request->user()->id,
+            $request,
+            ['restored_role_id' => $role->id]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role restored successfully.',
+            'role' => $role->fresh()->load('permissions:id,name,display_name,module')->loadCount(['users', 'permissions']),
+        ]);
+    }
+
+    public function forceDestroy(Request $request, int $id): JsonResponse
+    {
+        $this->ensureSuperAdmin($request);
+
+        $role = Role::onlyTrashed()->findOrFail($id);
+
+        if ($role->name === 'super-admin' || $role->is_system) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Core system roles and Super Admin cannot be permanently deleted.',
             ], 422);
         }
 
@@ -216,19 +332,25 @@ class AdminRoleController extends Controller
 
         $role->users()->detach();
         $role->permissions()->detach();
-        $role->delete();
+        $role->forceDelete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         ActivityLog::record(
-            'admin.role_deleted',
-            "Admin deleted custom role '{$roleName}'.",
+            'admin.role_force_deleted',
+            "Super Admin permanently deleted role '{$roleName}'.",
             $request->user()->id,
             $request,
-            ['deleted_role_id' => $roleId]
+            ['force_deleted_role_id' => $roleId]
         );
 
         return response()->json([
             'success' => true,
-            'message' => 'Role deleted successfully.',
+            'message' => 'Role permanently deleted.',
         ]);
+    }
+
+    private function ensureSuperAdmin(Request $request): void
+    {
+        abort_unless($request->user()?->hasRole('super-admin'), 403, 'Only Super Admin can manage deleted roles.');
     }
 }

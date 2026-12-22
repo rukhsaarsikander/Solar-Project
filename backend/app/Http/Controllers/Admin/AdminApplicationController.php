@@ -23,12 +23,15 @@ class AdminApplicationController extends Controller
         $search = trim((string) $request->input('search', ''));
         $phaseId = $request->input('phase_id');
         $status = trim((string) $request->input('status', ''));
+        $ballotResult = trim((string) $request->input('ballot_result', ''));
 
         $query = SolarApplication::query()
             ->with([
                 'user:id,name,email,phone,current_address',
                 'phase:id,name,name_ur,year,is_active',
                 'electricityConsumer',
+                'selectedFeeder.subDivision.division',
+                'feederVerifier:id,name,email',
                 'reviewer:id,name,email',
             ])
             ->orderByDesc('id');
@@ -55,6 +58,8 @@ class AdminApplicationController extends Controller
         if ($status !== '' && in_array($status, SolarApplication::STATUSES, true)) {
             $query->where('status', $status);
         }
+        if ($ballotResult === 'Pending') $query->whereNull('ballot_result');
+        elseif (in_array($ballotResult, SolarApplication::BALLOT_RESULTS, true)) $query->where('ballot_result', $ballotResult);
 
         $paginator = $query->paginate($perPage);
 
@@ -76,6 +81,8 @@ class AdminApplicationController extends Controller
             'user:id,name,email,phone,country,current_address,permanent_address',
             'phase:id,name,name_ur,year,is_active',
             'electricityConsumer',
+            'selectedFeeder.subDivision.division',
+            'feederVerifier:id,name,email',
             'reviewer:id,name,email',
         ]);
 
@@ -117,6 +124,8 @@ class AdminApplicationController extends Controller
             'user:id,name,email,phone,current_address',
             'phase:id,name,name_ur,year,is_active',
             'electricityConsumer',
+            'selectedFeeder.subDivision.division',
+            'feederVerifier:id,name,email',
             'reviewer:id,name,email',
         ]);
 

@@ -6,9 +6,12 @@ use App\Mail\PasswordResetMail;
 use App\Models\ActivityLog;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WebsiteSetting;
 use App\Services\EmailLogService;
 use App\Services\LoginLogService;
 use App\Services\TwoFactorService;
+use App\Services\AuthThrottleService;
+use App\Services\TrustedDeviceService;
 use App\Support\LocationValidationRules;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
@@ -76,6 +79,14 @@ class AuthController extends Controller
 
     public function register(Request $request): JsonResponse
     {
+        if (! WebsiteSetting::registrationLoginEnabled()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Registration is currently closed. Please try again later.',
+                'code' => 'REGISTRATION_DISABLED',
+            ], 403);
+        }
+
         if ($captchaError = $this->verifyCaptchaOrFail($request)) {
             return $captchaError;
         }
@@ -84,7 +95,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['required', 'string', 'digits_between:1,11', Rule::unique('users', 'phone')],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', \App\Models\SecuritySetting::passwordRule(), 'confirmed'],
         ], LocationValidationRules::rules($request));
 
         $validated = $request->validate($rules);
@@ -93,9 +104,9 @@ class AuthController extends Controller
 
         $user = User::query()->create($validated);
 
-        $defaultRole = Role::query()->where('name', 'user')->first();
+        $defaultRole = Role::query()->where('name', 'applicant')->first();
         if ($defaultRole) {
-            $user->roles()->syncWithoutDetaching([$defaultRole->id]);
+            $user->assignRole($defaultRole);
         }
 
         $verificationEmailQueued = true;
@@ -150,9 +161,17 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        $throttle = app(AuthThrottleService::class);
+        if ($retryAfter = $throttle->blocked('login', $validated['email'], $request)) {
+            LoginLogService::record('auth_throttled', 'failed', email: $validated['email'], failureReason: 'Temporary login throttle.', request: $request);
+            return response()->json(['message' => 'Too many login attempts. Please try again later.', 'retry_after' => $retryAfter], 429)
+                ->header('Retry-After', (string) $retryAfter);
+        }
+
         $user = User::query()->where('email', $validated['email'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            $throttle->hit('login', $validated['email'], $request);
             LoginLogService::record(
                 action: 'failed_login',
                 status: 'failed',
@@ -170,6 +189,25 @@ class AuthController extends Controller
                 ],
             ], 422);
         }
+
+        if (! $user->isAdmin() && ! WebsiteSetting::registrationLoginEnabled()) {
+            LoginLogService::record(
+                action: 'failed_login',
+                status: 'failed',
+                user: $user,
+                email: $user->email,
+                failureReason: 'Applicant login disabled by website settings.',
+                request: $request,
+            );
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Applicant login is currently unavailable. Please try again later.',
+                'code' => 'APPLICANT_LOGIN_DISABLED',
+            ], 403);
+        }
+
+        $throttle->clearIdentity('login', $validated['email']);
 
         if (! $user->is_active) {
             LoginLogService::record(
@@ -206,7 +244,9 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user->mustVerifyTwoFactorAtLogin()) {
+        $trustedDevices = app(TrustedDeviceService::class);
+        $trustedDevice = $user->mustVerifyTwoFactorAtLogin() ? $trustedDevices->resolve($user, $request) : null;
+        if ($user->mustVerifyTwoFactorAtLogin() && ! $trustedDevice) {
             $purpose = $user->two_factor_enabled ? 'login' : 'setup';
             $challengeData = app(TwoFactorService::class)->createChallenge($user, $purpose, $request);
 
@@ -232,15 +272,10 @@ class AuthController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->save();
 
-        if ($request->hasSession()) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
-        }
-
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $token = \App\Services\SecuritySession::issue($request, $user);
 
         LoginLogService::record(
-            action: $user->isAdmin() ? 'admin_login' : 'login',
+            action: $trustedDevice ? 'trusted_device' : ($user->isAdmin() ? 'admin_login' : 'login'),
             status: 'success',
             user: $user,
             email: $user->email,
@@ -278,6 +313,8 @@ class AuthController extends Controller
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
+            } elseif ($request->hasSession()) {
+                $user->tokens()->whereKey($request->session()->get('security_token_id'))->delete();
             }
 
             ActivityLog::record(
@@ -431,6 +468,14 @@ class AuthController extends Controller
             'email' => ['required', 'email'],
         ]);
 
+        $throttle = app(AuthThrottleService::class);
+        if ($retryAfter = $throttle->blocked('password-reset', $validated['email'], $request)) {
+            LoginLogService::record('auth_throttled', 'failed', email: $validated['email'], failureReason: 'Temporary password-reset throttle.', request: $request);
+            return response()->json(['message' => 'Too many password reset requests. Please try again later.', 'retry_after' => $retryAfter], 429)
+                ->header('Retry-After', (string) $retryAfter);
+        }
+        $throttle->hit('password-reset', $validated['email'], $request);
+
         $user = User::query()->where('email', $validated['email'])->first();
 
         if ($user) {
@@ -492,7 +537,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'email'],
             'token' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', \App\Models\SecuritySetting::passwordRule(), 'confirmed'],
         ]);
 
         $record = DB::table('password_reset_tokens')
@@ -535,12 +580,13 @@ class AuthController extends Controller
             ], 404);
         }
 
-        $user->forceFill([
+        \App\Services\PasswordHistory::update($user, [
             'password' => $validated['password'],
-        ])->save();
+        ]);
 
         // Revoke existing tokens and delete used reset token
         $user->tokens()->delete();
+        app(TrustedDeviceService::class)->revokeAll($user);
         DB::table('password_reset_tokens')->where('email', $validated['email'])->delete();
 
         ActivityLog::record(

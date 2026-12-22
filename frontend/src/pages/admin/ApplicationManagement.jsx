@@ -48,6 +48,7 @@ export default function ApplicationManagement() {
     const [search, setSearch] = useState('');
     const [phaseFilter, setPhaseFilter] = useState(searchParams.get('phase_id') || '');
     const [statusFilter, setStatusFilter] = useState('');
+    const [ballotFilter, setBallotFilter] = useState('');
     const [page, setPage] = useState(1);
 
     const [selectedApp, setSelectedApp] = useState(null);
@@ -75,6 +76,7 @@ export default function ApplicationManagement() {
                     search: search || undefined,
                     phase_id: phaseFilter || undefined,
                     status: statusFilter || undefined,
+                    ballot_result: ballotFilter || undefined,
                     page,
                     per_page: 10,
                 },
@@ -86,7 +88,7 @@ export default function ApplicationManagement() {
         } finally {
             setLoading(false);
         }
-    }, [search, phaseFilter, statusFilter, page, toast]);
+    }, [search, phaseFilter, statusFilter, ballotFilter, page, toast]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -163,6 +165,9 @@ export default function ApplicationManagement() {
                             </option>
                         ))}
                     </select>
+                    <select value={ballotFilter} onChange={(e)=>{setBallotFilter(e.target.value);setPage(1);}} className="h-11 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-700 outline-none focus:border-[#5046E5]">
+                        <option value="">All ballot results</option><option>Selected</option><option>Waiting</option><option>Rejected</option><option>Pending</option>
+                    </select>
                     <select
                         value={statusFilter}
                         onChange={(e) => {
@@ -193,6 +198,8 @@ export default function ApplicationManagement() {
                                             <th className="px-5 py-3.5 text-start">{text.colBillRef}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colApplicant}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colConsumer}</th>
+                                            <th className="px-5 py-3.5 text-start">Feeder verification</th>
+                                            <th className="px-5 py-3.5 text-start">Ballot result</th>
                                             <th className="px-5 py-3.5 text-start">{text.colPhase}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colSubmitted}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colStatus}</th>
@@ -218,6 +225,12 @@ export default function ApplicationManagement() {
                                                         {app.electricity_consumer?.disco} · {app.electricity_consumer?.district}
                                                     </p>
                                                 </td>
+                                                <td className="px-5 py-3.5 text-xs">
+                                                    <p className="font-semibold text-slate-700">{app.selected_feeder?.sub_division?.division?.name || '—'} / {app.selected_feeder?.sub_division?.name || '—'}</p>
+                                                    <p className="text-slate-500">{app.selected_feeder?.name || 'No feeder selected'}</p>
+                                                    <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 font-bold text-[#5046E5]">{app.feeder_verification_status}</span>
+                                                </td>
+                                                <td className="px-5 py-3.5"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{app.ballot_result || 'Pending'}</span></td>
                                                 <td className="px-5 py-3.5 text-slate-700">
                                                     {formatPhaseName(app.phase)}
                                                 </td>
@@ -354,6 +367,18 @@ export default function ApplicationManagement() {
                                     </div>
                                 </div>
                             )}
+
+                            <div>
+                                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Electricity distribution</h3>
+                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    <InfoBox label="WAPDA division" value={selectedApp.selected_feeder?.sub_division?.division?.name} />
+                                    <InfoBox label="Sub-division" value={selectedApp.selected_feeder?.sub_division?.name} />
+                                    <InfoBox label="Feeder" value={selectedApp.selected_feeder?.name} />
+                                    <InfoBox label="Verification status" value={selectedApp.feeder_verification_status} />
+                                    {selectedApp.feeder_verification_remarks && <InfoBox label="Verification remarks" value={selectedApp.feeder_verification_remarks} className="sm:col-span-2 lg:col-span-4" />}
+                                </div>
+                            </div>
+                            <div className="rounded-2xl border border-slate-200 bg-[#F7F8FC] p-4"><h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ballot result</h3><p className="mt-2 text-lg font-bold text-slate-800">{selectedApp.ballot_result || 'Pending'}</p><p className="mt-1 font-mono text-xs text-slate-500">{selectedApp.application_reference}</p></div>
 
                             {selectedEligibility && (
                                 <div className="rounded-2xl border border-slate-200 bg-[#F7F8FC] p-4">

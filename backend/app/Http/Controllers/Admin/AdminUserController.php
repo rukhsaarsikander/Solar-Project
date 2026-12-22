@@ -11,6 +11,7 @@ use App\Support\LocationValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Spatie\Permission\PermissionRegistrar;
 
 class AdminUserController extends Controller
 {
@@ -54,6 +55,8 @@ class AdminUserController extends Controller
         return response()->json([
             'success' => true,
             'data' => collect($paginator->items())->map(fn (User $user) => $user->toAuthPayload())->values(),
+            'password_generator' => \App\Models\SecuritySetting::policy()['password_generator']
+                && ($request->user()->hasPermission('users:create') || $request->user()->hasPermission('users:update')),
             'meta' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -63,16 +66,30 @@ class AdminUserController extends Controller
         ]);
     }
 
+    public function generatePassword(): JsonResponse
+    {
+        $policy = \App\Models\SecuritySetting::policy();
+        abort_unless($policy['password_generator'], 403);
+
+        do {
+            $password = \Illuminate\Support\Str::password(max(20, $policy['password_min_length']));
+        } while (\Illuminate\Support\Facades\Validator::make(['password' => $password], [
+            'password' => [\App\Models\SecuritySetting::passwordRule()],
+        ])->fails());
+
+        return response()->json(['password' => $password])->header('Cache-Control', 'no-store');
+    }
+
     public function store(Request $request): JsonResponse
     {
         $rules = array_merge([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['required', 'string', 'digits_between:1,11', Rule::unique('users', 'phone')],
-            'password' => ['required', 'string', 'min:8'],
+            'password' => ['required', 'string', \App\Models\SecuritySetting::passwordRule()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['required', 'array', 'min:1'],
-            'role_ids.*' => ['integer', Rule::exists('roles', 'id')],
+            'role_ids.*' => ['integer', Rule::exists('roles', 'id')->whereNull('deleted_at')],
         ], LocationValidationRules::rules($request, countryRequired: false));
 
         $validated = $request->validate($rules);
@@ -81,11 +98,16 @@ class AdminUserController extends Controller
         $validated['is_active'] = $request->has('is_active') ? (bool) $validated['is_active'] : true;
 
         $roleIds = $validated['role_ids'];
+        if (! $request->user()->hasRole('super-admin')) {
+            $applicantRoleId = Role::query()->where('name', 'applicant')->value('id');
+            abort_unless($applicantRoleId && collect($roleIds)->map(fn ($id) => (int) $id)->unique()->values()->all() === [(int) $applicantRoleId], 403, 'Only Super Admin can assign administrative roles.');
+        }
         unset($validated['role_ids']);
 
         $user = User::query()->create($validated);
         $user->forceFill(['email_verified_at' => now()])->save();
-        $user->roles()->sync($roleIds);
+        $user->syncRoles($roleIds);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $normalizedRoleIds = array_values(array_map('intval', $roleIds));
         sort($normalizedRoleIds);
@@ -124,14 +146,21 @@ class AdminUserController extends Controller
 
     public function update(Request $request, User $user): JsonResponse
     {
+        if ($user->hasRole('super-admin') && ! $request->user()->hasRole('super-admin')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Super Admin can modify a Super Admin account.',
+            ], 403);
+        }
+
         $rules = array_merge([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['required', 'string', 'digits_between:1,11', Rule::unique('users', 'phone')->ignore($user->id)],
-            'password' => ['nullable', 'string', 'min:8'],
+            'password' => ['nullable', 'string', \App\Models\SecuritySetting::passwordRule()],
             'is_active' => ['sometimes', 'boolean'],
             'role_ids' => ['required', 'array', 'min:1'],
-            'role_ids.*' => ['integer', Rule::exists('roles', 'id')],
+            'role_ids.*' => ['integer', Rule::exists('roles', 'id')->whereNull('deleted_at')],
         ], LocationValidationRules::rules($request, countryRequired: false));
 
         $validated = $request->validate($rules);
@@ -148,8 +177,9 @@ class AdminUserController extends Controller
         }
 
         if ($isSelf) {
-            $adminRole = Role::query()->where('name', 'admin')->first();
-            if ($adminRole && ! in_array($adminRole->id, array_map('intval', $validated['role_ids']), true)) {
+            $protectedRoleIds = Role::query()->whereIn('name', ['super-admin', 'admin'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if ($user->roles()->whereIn('name', ['super-admin', 'admin'])->exists()
+                && empty(array_intersect($protectedRoleIds, array_map('intval', $validated['role_ids'])))) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You cannot remove the administrator role from your own account.',
@@ -162,13 +192,19 @@ class AdminUserController extends Controller
         }
 
         $roleIds = $validated['role_ids'];
+        if (! $request->user()->hasRole('super-admin')) {
+            $currentRoleIds = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $requestedRoleIds = collect($roleIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            abort_unless($currentRoleIds === $requestedRoleIds, 403, 'Only Super Admin can change role assignments.');
+        }
         unset($validated['role_ids']);
 
         $oldRoleIds = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $newRoleIds = collect($roleIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
 
-        $user->update($validated);
-        $user->roles()->sync($roleIds);
+        \App\Services\PasswordHistory::update($user, $validated);
+        $user->syncRoles($roleIds);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         if ($oldRoleIds !== $newRoleIds) {
             AuditLogService::recordCustom(
@@ -203,6 +239,13 @@ class AdminUserController extends Controller
 
     public function toggleStatus(Request $request, User $user): JsonResponse
     {
+        if ($user->hasRole('super-admin') && ! $request->user()->hasRole('super-admin')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Super Admin can change the status of a Super Admin account.',
+            ], 403);
+        }
+
         if ($user->id === $request->user()->id) {
             return response()->json([
                 'success' => false,
@@ -235,6 +278,13 @@ class AdminUserController extends Controller
 
     public function destroy(Request $request, User $user): JsonResponse
     {
+        if ($user->hasRole('super-admin') && ! $request->user()->hasRole('super-admin')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only Super Admin can delete a Super Admin account.',
+            ], 403);
+        }
+
         if ($user->id === $request->user()->id) {
             return response()->json([
                 'success' => false,

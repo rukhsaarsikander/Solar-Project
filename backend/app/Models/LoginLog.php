@@ -20,6 +20,10 @@ class LoginLog extends Model
     public const ACTION_ADMIN_LOGOUT = 'admin_logout';
 
     public const ACTION_EMAIL_VERIFIED = 'email_verified';
+    public const ACTION_TWO_FACTOR_CHALLENGE = 'two_factor_challenge';
+    public const ACTION_TWO_FACTOR_FAILED = 'two_factor_failed';
+    public const ACTION_AUTH_THROTTLED = 'auth_throttled';
+    public const ACTION_TRUSTED_DEVICE = 'trusted_device';
 
     public const ACTIONS = [
         self::ACTION_LOGIN,
@@ -28,7 +32,13 @@ class LoginLog extends Model
         self::ACTION_LOGOUT,
         self::ACTION_ADMIN_LOGOUT,
         self::ACTION_EMAIL_VERIFIED,
+        self::ACTION_TWO_FACTOR_CHALLENGE,
+        self::ACTION_TWO_FACTOR_FAILED,
+        self::ACTION_AUTH_THROTTLED,
+        self::ACTION_TRUSTED_DEVICE,
     ];
+
+    public const STATUSES = ['success', 'failed', 'pending'];
 
     protected $fillable = [
         'user_id',

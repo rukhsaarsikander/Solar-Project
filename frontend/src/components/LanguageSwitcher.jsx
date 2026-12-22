@@ -1,11 +1,13 @@
 import { useLanguage } from '../context/LanguageContext';
 import { AUTH_COPY } from '../content/authTranslations';
+import ThemeSwitcher from './ThemeSwitcher';
 
 export default function LanguageSwitcher() {
     const { language, setLanguage } = useLanguage();
     const copy = AUTH_COPY[language].common;
 
     return (
+        <div className="inline-flex shrink-0 items-center gap-2">
         <div
             className="inline-flex items-center rounded-full border border-slate-100 bg-white p-1 shadow-[0_2px_10px_rgba(15,23,42,0.08)]"
             role="group"
@@ -36,6 +38,8 @@ export default function LanguageSwitcher() {
             >
                 اردو
             </button>
+        </div>
+        <ThemeSwitcher />
         </div>
     );
 }

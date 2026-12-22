@@ -116,6 +116,8 @@ export default function UserDashboard() {
                                         <th className="px-6 py-3.5 text-start">{appsText.colId}</th>
                                         <th className="px-6 py-3.5 text-start">{appsText.colBillRef}</th>
                                         <th className="px-6 py-3.5 text-start">{appsText.colPhase}</th>
+                                        <th className="px-6 py-3.5 text-start">Feeder verification</th>
+                                        <th className="px-6 py-3.5 text-start">Ballot result</th>
                                         <th className="px-6 py-3.5 text-start">{appsText.colSubmitted}</th>
                                         <th className="px-6 py-3.5 text-start">{appsText.colStatus}</th>
                                     </tr>
@@ -128,6 +130,18 @@ export default function UserDashboard() {
                                                 {app.bill_reference_number}
                                             </td>
                                             <td className="px-6 py-4 text-slate-700">{formatPhaseName(app.phase)}</td>
+                                            <td className="px-6 py-4 text-xs text-slate-600">
+                                                <p className="font-semibold">{app.selected_feeder?.sub_division?.division?.name || '—'} / {app.selected_feeder?.sub_division?.name || '—'}</p>
+                                                <p>{app.selected_feeder?.name || 'Pending feeder selection'}</p>
+                                                <span className="mt-1 inline-block rounded-full bg-violet-50 px-2 py-0.5 font-bold text-[#5046E5]">{app.feeder_verification_status}</span>
+                                                {app.feeder_verification_remarks && <p className="mt-1 text-slate-500">{app.feeder_verification_remarks}</p>}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm">
+                                                <p className="font-mono text-xs font-semibold text-slate-500">{app.application_reference}</p>
+                                                <p className={`mt-1 font-semibold ${app.ballot_result==='Selected'?'text-emerald-700':app.ballot_result==='Rejected'?'text-rose-700':app.ballot_result==='Waiting'?'text-amber-700':'text-slate-600'}`}>
+                                                    {app.ballot_result==='Selected'?'Congratulations! You have been selected in the Solar Scheme ballot.':app.ballot_result==='Waiting'?'Your application is currently on the waiting list.':app.ballot_result==='Rejected'?'Unfortunately, your application was not selected in the ballot.':'Ballot result has not yet been announced.'}
+                                                </p>
+                                            </td>
                                             <td className="px-6 py-4 text-xs text-slate-500">
                                                 {app.submitted_at
                                                     ? new Date(app.submitted_at).toLocaleDateString()

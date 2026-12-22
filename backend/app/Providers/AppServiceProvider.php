@@ -27,6 +27,7 @@ use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
@@ -46,6 +47,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::before(fn (User $user) => $user->hasRole('super-admin') ? true : null);
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(function ($token, bool $valid): bool {
+            if (! $valid) {
+                return false;
+            }
+
+            $policy = \App\Models\SecuritySetting::policy();
+            $lastUsed = $token->last_used_at ?? $token->created_at;
+
+            return ($policy['session_timeout_minutes'] === null
+                || $lastUsed->gt(now()->subMinutes($policy['session_timeout_minutes'])))
+                && (! $policy['single_session'] || $token->tokenable?->tokens()->latest('id')->value('id') === $token->id);
+        });
         VerifyEmail::createUrlUsing(function (object $notifiable): string {
             $expiresInMinutes = (int) Config::get('auth.verification.expire', 60);
             $id = $notifiable->getKey();
@@ -129,7 +143,9 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            EmailLogService::markSent($event->notification->trackingUuid);
+            // NotificationSent means the configured mail transport accepted the message;
+            // it does not assert inbox delivery.
+            EmailLogService::markSent($event->notification->trackingUuid, providerResponse: $event->response);
         });
 
         Event::listen(NotificationFailed::class, function (NotificationFailed $event): void {

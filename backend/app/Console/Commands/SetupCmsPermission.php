@@ -24,7 +24,7 @@ class SetupCmsPermission extends Command
             ]
         );
 
-        $adminRole = Role::where('name', 'admin')->first();
+        $adminRole = Role::where('name', 'super-admin')->first();
 
         if (! $adminRole) {
             $this->error('Admin role was not found.');

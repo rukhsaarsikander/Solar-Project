@@ -97,12 +97,13 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'current_password' => ['required', 'string', 'current_password'],
-            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+            'password' => ['required', 'string', \App\Models\SecuritySetting::passwordRule(), 'confirmed', 'different:current_password'],
         ]);
 
-        $user->update([
+        \App\Services\PasswordHistory::update($user, [
             'password' => $validated['password'],
         ]);
+        app(\App\Services\TrustedDeviceService::class)->revokeAll($user);
 
         ActivityLog::record(
             'profile.password_changed',

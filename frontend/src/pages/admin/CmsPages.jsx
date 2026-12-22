@@ -16,6 +16,7 @@ import { useNavigate } from 'react-router-dom';
 
 import api from '../../servicess/api';
 import DashboardLayout from '../../components/DashboardLayout';
+import { useAuth } from '../../context/AuthContext';
 
 const emptyForm = {
     title_en: '',
@@ -26,6 +27,10 @@ const emptyForm = {
 
 export default function CmsPages() {
     const navigate = useNavigate();
+    const { hasPermission } = useAuth();
+    const canCreate = hasPermission('cms:create') || hasPermission('cms:pages');
+    const canUpdate = hasPermission('cms:update') || hasPermission('cms:pages');
+    const canDelete = hasPermission('cms:delete') || hasPermission('cms:pages');
 
     const [pages, setPages] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -237,13 +242,15 @@ export default function CmsPages() {
                             Refresh
                         </button>
 
-                        <button
-                            onClick={openCreateModal}
-                            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-                        >
-                            <Plus className="size-4" />
-                            Create Page
-                        </button>
+                        {canCreate && (
+                            <button
+                                onClick={openCreateModal}
+                                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+                            >
+                                <Plus className="size-4" />
+                                Create Page
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -285,12 +292,14 @@ export default function CmsPages() {
                                 Create your first page to start managing website content.
                             </p>
 
-                            <button
-                                onClick={openCreateModal}
-                                className="mt-4 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-                            >
-                                Create your first page
-                            </button>
+                            {canCreate && (
+                                <button
+                                    onClick={openCreateModal}
+                                    className="mt-4 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                                >
+                                    Create your first page
+                                </button>
+                            )}
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -354,38 +363,44 @@ export default function CmsPages() {
                                                     </button>
 
                                                     {/* Edit Page */}
-                                                    <button
-                                                        onClick={() => openEditModal(page)}
-                                                        title="Edit page"
-                                                        className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                                                    >
-                                                        <Pencil className="size-4" />
-                                                    </button>
+                                                    {canUpdate && (
+                                                        <button
+                                                            onClick={() => openEditModal(page)}
+                                                            title="Edit page"
+                                                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                                                        >
+                                                            <Pencil className="size-4" />
+                                                        </button>
+                                                    )}
 
                                                     {/* Publish / Unpublish */}
-                                                    <button
-                                                        onClick={() => handlePublishToggle(page)}
-                                                        title={
-                                                            page.status === 'published'
-                                                                ? 'Unpublish page'
-                                                                : 'Publish page'
-                                                        }
-                                                        className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                                                    >
-                                                        {page.status === 'published'
-                                                            ? <EyeOff className="size-4" />
-                                                            : <Eye className="size-4" />
-                                                        }
-                                                    </button>
+                                                    {canUpdate && (
+                                                        <button
+                                                            onClick={() => handlePublishToggle(page)}
+                                                            title={
+                                                                page.status === 'published'
+                                                                    ? 'Unpublish page'
+                                                                    : 'Publish page'
+                                                            }
+                                                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                                                        >
+                                                            {page.status === 'published'
+                                                                ? <EyeOff className="size-4" />
+                                                                : <Eye className="size-4" />
+                                                            }
+                                                        </button>
+                                                    )}
 
                                                     {/* Delete Page */}
-                                                    <button
-                                                        onClick={() => handleDelete(page)}
-                                                        title="Delete page"
-                                                        className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                    </button>
+                                                    {canDelete && (
+                                                        <button
+                                                            onClick={() => handleDelete(page)}
+                                                            title="Delete page"
+                                                            className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
+                                                        >
+                                                            <Trash2 className="size-4" />
+                                                        </button>
+                                                    )}
 
                                                 </div>
                                             </td>

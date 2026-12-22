@@ -30,6 +30,11 @@ export default function SolarApplication() {
     const [lookupLoading, setLookupLoading] = useState(false);
     const [lookupError, setLookupError] = useState('');
     const [lookupResult, setLookupResult] = useState(null);
+    const [distribution, setDistribution] = useState({ divisions: [], subDivisions: [], feeders: [] });
+    const [selection, setSelection] = useState({ divisionId: '', subDivisionId: '', feederId: '' });
+    const [feederVerification, setFeederVerification] = useState(null);
+    const [distributionLoading, setDistributionLoading] = useState({ divisions: true, subDivisions: false, feeders: false });
+    const [distributionError, setDistributionError] = useState('');
 
     const [undertakingAccepted, setUndertakingAccepted] = useState(false);
     const [submitErrors, setSubmitErrors] = useState({});
@@ -60,6 +65,31 @@ export default function SolarApplication() {
         };
     }, [toast]);
 
+    useEffect(() => {
+        let active = true;
+        api.get('/api/wapda/divisions').then(r => { if (active) setDistribution(d => ({ ...d, divisions: r.data.data || [] })); })
+            .catch(e => { if (active) setDistributionError(e.response?.data?.message || 'Unable to load WAPDA divisions.'); })
+            .finally(() => { if (active) setDistributionLoading(l => ({ ...l, divisions: false })); });
+        return () => { active = false; };
+    }, []);
+    const selectDivision = async (id) => {
+        setSelection({ divisionId:id, subDivisionId:'', feederId:'' }); setFeederVerification(null); setDistributionError('');
+        setDistribution(d=>({...d,subDivisions:[],feeders:[]})); if (!id) return;
+        setDistributionLoading(l=>({...l,subDivisions:true}));
+        try { const r=await api.get('/api/wapda/sub-divisions',{params:{wapda_division_id:id}}); setDistribution(d=>({...d,subDivisions:r.data.data||[],feeders:[]})); }
+        catch(e){setDistributionError(e.response?.data?.message||'Unable to load subdivisions.');}
+        finally{setDistributionLoading(l=>({...l,subDivisions:false}));}
+    };
+    const selectSubDivision = async (id) => {
+        setSelection(s=>({...s,subDivisionId:id,feederId:''})); setFeederVerification(null); setDistributionError('');
+        setDistribution(d=>({...d,feeders:[]})); if (!id) return;
+        setDistributionLoading(l=>({...l,feeders:true}));
+        try { const r=await api.get('/api/wapda/feeders',{params:{wapda_sub_division_id:id}}); setDistribution(d=>({...d,feeders:r.data.data||[]})); }
+        catch(e){setDistributionError(e.response?.data?.message||'Unable to load feeders.');}
+        finally{setDistributionLoading(l=>({...l,feeders:false}));}
+    };
+    const verifyFeeder = async (id) => { const next={...selection,feederId:id};setSelection(next);setFeederVerification(null);if(!id)return;try{const r=await api.post('/api/electricity-consumers/verify-feeder',{bill_reference_number:lookupResult.consumer.bill_reference_number,wapda_division_id:Number(next.divisionId),wapda_sub_division_id:Number(next.subDivisionId),feeder_id:Number(id)});setFeederVerification(r.data);}catch(e){setFeederVerification(e.response?.data||{status:'Rejected',message:'Unable to verify feeder.'});} };
+
     const handleReset = () => {
         setBillReference('');
         setLookupError('');
@@ -67,6 +97,7 @@ export default function SolarApplication() {
         setUndertakingAccepted(false);
         setSubmitErrors({});
         setSubmittedApplication(null);
+        setSelection({ divisionId:'', subDivisionId:'', feederId:'' }); setFeederVerification(null);
     };
 
     const handleLookup = async (e) => {
@@ -118,6 +149,7 @@ export default function SolarApplication() {
             setSubmitErrors({ undertaking_accepted: [text.undertakingRequiredError] });
             return;
         }
+        if (!selection.feederId || !feederVerification?.can_submit) { setSubmitErrors({ feeder_id: [feederVerification?.message || 'Select and verify your feeder.'] }); return; }
 
         setSubmitting(true);
         try {
@@ -125,6 +157,7 @@ export default function SolarApplication() {
                 phase_id: Number(selectedPhaseId),
                 bill_reference_number: lookupResult?.consumer?.bill_reference_number || billReference,
                 undertaking_accepted: true,
+                wapda_division_id:Number(selection.divisionId), wapda_sub_division_id:Number(selection.subDivisionId), feeder_id:Number(selection.feederId),
             });
             setSubmittedApplication(response.data.data);
             toast.success(response.data.message || text.successTitle);
@@ -435,6 +468,18 @@ export default function SolarApplication() {
                                         onSubmit={handleSubmitApplication}
                                         className="space-y-4 border-t border-slate-100 pt-5"
                                     >
+                                        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                                            <p className="mb-3 text-sm font-bold text-slate-800">Electricity distribution verification</p>
+                                            {consumer?.feeder && <p className="mb-3 text-xs text-slate-600">Registered: {consumer.feeder.sub_division?.division?.name} / {consumer.feeder.sub_division?.name} / {consumer.feeder.name}</p>}
+                                            <div className="grid gap-3 md:grid-cols-3">
+                                                <select value={selection.divisionId} disabled={distributionLoading.divisions} onChange={e=>selectDivision(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">{distributionLoading.divisions?'Loading divisions…':distribution.divisions.length?'WAPDA Division':'No active divisions available'}</option>{distribution.divisions.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                                                <select value={selection.subDivisionId} disabled={!selection.divisionId||distributionLoading.subDivisions} onChange={e=>selectSubDivision(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">{distributionLoading.subDivisions?'Loading subdivisions…':selection.divisionId&&!distribution.subDivisions.length?'No active subdivisions available':'Sub Division'}</option>{distribution.subDivisions.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                                                <select value={selection.feederId} disabled={!selection.subDivisionId||distributionLoading.feeders} onChange={e=>verifyFeeder(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">{distributionLoading.feeders?'Loading feeders…':selection.subDivisionId&&!distribution.feeders.length?'No active feeders available':'Feeder'}</option>{distribution.feeders.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
+                                            </div>
+                                            {distributionError && <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">{distributionError}</p>}
+                                            {feederVerification && <p className={`mt-3 rounded-xl px-3 py-2 text-sm font-semibold ${feederVerification.status==='Verified'?'bg-emerald-50 text-emerald-800':feederVerification.status==='Pending'?'bg-amber-50 text-amber-800':'bg-rose-50 text-rose-800'}`}>{feederVerification.status}: {feederVerification.message}</p>}
+                                            {submitErrors.feeder_id?.[0] && <p className="mt-2 text-xs text-rose-700">{submitErrors.feeder_id[0]}</p>}
+                                        </div>
                                         <div className="rounded-2xl border border-slate-200 bg-[#F7F8FC] p-4">
                                             <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                                                 {text.undertakingTitle}
@@ -478,7 +523,7 @@ export default function SolarApplication() {
                                             </button>
                                             <button
                                                 type="submit"
-                                                disabled={submitting || !undertakingAccepted}
+                                                disabled={submitting || !undertakingAccepted || !feederVerification?.can_submit}
                                                 className="inline-flex items-center justify-center rounded-xl bg-[#5046E5] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-60"
                                             >
                                                 {submitting ? text.submitting : text.submitButton}

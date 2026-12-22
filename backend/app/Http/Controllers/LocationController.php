@@ -6,7 +6,9 @@ use App\Models\Province;
 use App\Models\Division;
 use App\Models\District;
 use App\Models\Tehsil;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LocationController extends Controller
 {
@@ -63,5 +65,66 @@ class LocationController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'urdu_name'])
         );
+    }
+
+    // Get Punjab district boundaries as a GeoJSON FeatureCollection from the database
+    public function punjabDistrictsGeoJson(): JsonResponse
+    {
+        $districts = District::query()
+            ->join('tbl_province as provinces', 'provinces.id', '=', 'tbl_district.province_id')
+            ->whereRaw('LOWER(provinces.name) = ?', ['punjab'])
+            ->whereNotNull('tbl_district.geojson')
+            ->orderBy('tbl_district.district_name')
+            ->get([
+                'tbl_district.Id',
+                'tbl_district.district_name',
+                'tbl_district.urdu_name',
+                'tbl_district.district_code',
+                'tbl_district.geojson',
+            ]);
+
+        $features = [];
+        foreach ($districts as $district) {
+            $geometry = District::extractValidGeometry($district->geojson);
+            if ($geometry === null) {
+                continue;
+            }
+
+            $mapName = $this->districtMapName((string) $district->district_name);
+
+            $features[] = [
+                'type' => 'Feature',
+                'id' => (int) $district->Id,
+                'properties' => [
+                    'id' => (int) $district->Id,
+                    'name' => $district->district_name,
+                    'name_ur' => $district->urdu_name ?: null,
+                    'map_name' => $mapName,
+                    'districts' => $mapName,
+                    'dist_label' => $district->district_name,
+                    'dist_code' => $district->district_code,
+                ],
+                'geometry' => $geometry,
+            ];
+        }
+
+        return response()->json([
+            'type' => 'FeatureCollection',
+            'features' => $features,
+        ]);
+    }
+
+    private function districtMapName(string $name): string
+    {
+        $normalized = strtoupper(trim($name));
+
+        return match ($normalized) {
+            'D.G. KHAN', 'DG KHAN', 'D G KHAN' => 'DERA GHAZI KHAN',
+            'MANDI BAHUDDIN', 'MANDI BAHA-UD-DIN' => 'MANDI BAHAUDDIN',
+            'RAHIMYAR KHAN', 'RAHIM YAR KHAN' => 'RAHIM YAR KHAN',
+            'TOBA TEK SING', 'T.T. SINGH', 'T.T SINGH' => 'TOBA TEK SINGH',
+            'LEIAH' => 'LAYYAH',
+            default => $normalized,
+        };
     }
 }

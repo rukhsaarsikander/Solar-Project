@@ -1,4 +1,4 @@
-import { Edit2, Grid, KeyRound, List, Lock, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { Edit2, Grid, KeyRound, List, Lock, Plus, RotateCcw, Save, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import ConfirmModal from '../../components/ConfirmModal';
 import DashboardLayout from '../../components/DashboardLayout';
@@ -18,8 +18,9 @@ const emptyPermissionForm = {
 };
 
 export default function PermissionManagement() {
-    const { refreshUser } = useAuth();
+    const { hasRole, refreshUser } = useAuth();
     const { toast } = useToast();
+    const isSuperAdmin = hasRole('super-admin');
 
     const [activeTab, setActiveTab] = useState('directory');
 
@@ -50,6 +51,14 @@ export default function PermissionManagement() {
 
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+
+    // Trash state
+    const [trashedPermissions, setTrashedPermissions] = useState([]);
+    const [trashMeta, setTrashMeta] = useState(null);
+    const [loadingTrash, setLoadingTrash] = useState(false);
+    const [restoringId, setRestoringId] = useState(null);
+    const [forceDeleteTarget, setForceDeleteTarget] = useState(null);
+    const [forceDeleting, setForceDeleting] = useState(false);
 
     const loadDirectory = useCallback(async () => {
         setLoadingDir(true);
@@ -92,6 +101,27 @@ export default function PermissionManagement() {
         }
     }, [toast]);
 
+    const loadTrash = useCallback(async () => {
+        if (!isSuperAdmin) return;
+        setLoadingTrash(true);
+        try {
+            const response = await api.get('/api/admin/permissions/trash', {
+                params: {
+                    search: search || undefined,
+                    module: moduleFilter || undefined,
+                    page,
+                    per_page: 12,
+                },
+            });
+            setTrashedPermissions(response.data.data || []);
+            setTrashMeta(response.data.meta || null);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to load deleted permissions.');
+        } finally {
+            setLoadingTrash(false);
+        }
+    }, [isSuperAdmin, search, moduleFilter, page, toast]);
+
     useEffect(() => {
         let active = true;
         api.get('/api/admin/roles/options')
@@ -106,10 +136,14 @@ export default function PermissionManagement() {
 
     useEffect(() => {
         const timer = setTimeout(() => {
-            loadDirectory();
+            if (activeTab === 'trash') {
+                loadTrash();
+            } else if (activeTab === 'directory') {
+                loadDirectory();
+            }
         }, 200);
         return () => clearTimeout(timer);
-    }, [loadDirectory]);
+    }, [activeTab, loadDirectory, loadTrash]);
 
     useEffect(() => {
         if (activeTab !== 'matrix') return;
@@ -209,13 +243,41 @@ export default function PermissionManagement() {
         setDeleting(true);
         try {
             const response = await api.delete(`/api/admin/permissions/${deleteTarget.id}`);
-            toast.success(response.data.message || 'Permission deleted.');
+            toast.success(response.data.message || 'Permission moved to trash.');
             setDeleteTarget(null);
             await Promise.all([loadDirectory(), refreshUser()]);
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to delete permission.');
         } finally {
             setDeleting(false);
+        }
+    };
+
+    const handleRestorePermission = async (perm) => {
+        setRestoringId(perm.id);
+        try {
+            const response = await api.post(`/api/admin/permissions/${perm.id}/restore`);
+            toast.success(response.data.message || 'Permission restored successfully.');
+            await Promise.all([loadTrash(), loadDirectory(), refreshUser()]);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to restore permission.');
+        } finally {
+            setRestoringId(null);
+        }
+    };
+
+    const handleForceDeletePermission = async () => {
+        if (!forceDeleteTarget) return;
+        setForceDeleting(true);
+        try {
+            const response = await api.delete(`/api/admin/permissions/${forceDeleteTarget.id}/force`);
+            toast.success(response.data.message || 'Permission permanently deleted.');
+            setForceDeleteTarget(null);
+            await Promise.all([loadTrash(), refreshUser()]);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to permanently delete permission.');
+        } finally {
+            setForceDeleting(false);
         }
     };
 
@@ -276,6 +338,23 @@ export default function PermissionManagement() {
                             <Grid className="size-4" />
                             <span>Role-Permission Matrix</span>
                         </button>
+                        {isSuperAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveTab('trash');
+                                    setPage(1);
+                                }}
+                                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                    activeTab === 'trash'
+                                        ? 'bg-rose-700 text-white'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                                }`}
+                            >
+                                <Trash2 className="size-4" />
+                                <span>Trash / Deleted</span>
+                            </button>
+                        )}
                     </div>
 
                     <button
@@ -431,6 +510,93 @@ export default function PermissionManagement() {
                             <Pagination meta={meta} onPageChange={setPage} />
                         </div>
                     </>
+                ) : activeTab === 'trash' && isSuperAdmin ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                        <div className="overflow-x-auto">
+                            <table className="w-full border-collapse text-left text-sm">
+                                <thead>
+                                    <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                        <th className="px-5 py-3.5">Permission</th>
+                                        <th className="px-5 py-3.5">Module</th>
+                                        <th className="px-5 py-3.5">Preserved Roles</th>
+                                        <th className="px-5 py-3.5">Deleted At</th>
+                                        <th className="px-5 py-3.5 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {loadingTrash ? (
+                                        <tr>
+                                            <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
+                                                Loading deleted permissions...
+                                            </td>
+                                        </tr>
+                                    ) : trashedPermissions.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
+                                                No deleted permissions in trash.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        trashedPermissions.map((perm) => (
+                                            <tr key={perm.id} className="transition hover:bg-slate-50/60">
+                                                <td className="px-5 py-3.5">
+                                                    <div className="flex items-center gap-2">
+                                                        <KeyRound className="size-3.5 text-rose-600" />
+                                                        <span className="font-semibold text-slate-800">{perm.display_name}</span>
+                                                    </div>
+                                                    <code className="mt-0.5 inline-block text-xs text-slate-600">{perm.name}</code>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold uppercase text-slate-700">
+                                                        {perm.module}
+                                                    </span>
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {(perm.roles || []).length > 0 ? (
+                                                            perm.roles.map((r) => (
+                                                                <span key={r.id} className="rounded-md bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800">
+                                                                    {r.display_name}
+                                                                </span>
+                                                            ))
+                                                        ) : (
+                                                            <span className="text-xs italic text-slate-400">Unassigned</span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="px-5 py-3.5 text-xs text-slate-500">
+                                                    {perm.deleted_at ? new Date(perm.deleted_at).toLocaleString() : '—'}
+                                                </td>
+                                                <td className="px-5 py-3.5">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            disabled={restoringId === perm.id}
+                                                            onClick={() => handleRestorePermission(perm)}
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
+                                                        >
+                                                            <RotateCcw className="size-3.5" />
+                                                            <span>{restoringId === perm.id ? 'Restoring...' : 'Restore'}</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={perm.is_system}
+                                                            onClick={() => setForceDeleteTarget(perm)}
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                            <span>Delete Permanently</span>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                        <Pagination meta={trashMeta} onPageChange={setPage} />
+                    </div>
                 ) : (
                     /* Interactive Role-Permission Matrix */
                     <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
@@ -643,12 +809,22 @@ export default function PermissionManagement() {
 
             <ConfirmModal
                 open={Boolean(deleteTarget)}
-                title="Delete Custom Permission"
-                description={`Are you sure you want to delete permission "${deleteTarget?.name}"? It will be removed from all roles.`}
-                confirmLabel="Delete Permission"
+                title="Move Permission to Trash"
+                description={`Are you sure you want to move permission "${deleteTarget?.name}" to trash? Role assignments will be excluded while trashed and preserved if restored.`}
+                confirmLabel="Move to Trash"
                 loading={deleting}
                 onConfirm={handleDeletePermission}
                 onCancel={() => setDeleteTarget(null)}
+            />
+
+            <ConfirmModal
+                open={Boolean(forceDeleteTarget)}
+                title="Permanently Delete Permission"
+                description={`Permanently delete permission "${forceDeleteTarget?.name}"? This action cannot be undone and will remove it from all roles and users.`}
+                confirmLabel="Delete Permanently"
+                loading={forceDeleting}
+                onConfirm={handleForceDeletePermission}
+                onCancel={() => setForceDeleteTarget(null)}
             />
         </DashboardLayout>
     );

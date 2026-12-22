@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Role;
+use App\Models\SecuritySetting;
 use App\Models\TwoFactorSetting;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,7 +34,7 @@ class DatabaseSeederIntegrityTest extends TestCase
             $firstCounts['districts'],
             $firstCounts['tehsils'],
         ]));
-        $this->assertSame(2, $firstCounts['roles']);
+        $this->assertSame(5, $firstCounts['roles']);
         $this->assertGreaterThanOrEqual(15, $firstCounts['permissions']);
         $this->assertSame(1, $firstCounts['admins']);
         $this->assertSame(1, $firstCounts['home_pages']);
@@ -41,8 +43,34 @@ class DatabaseSeederIntegrityTest extends TestCase
         $this->assertSame(1, $firstCounts['website_settings']);
         $this->assertSame(2, $firstCounts['scheme_phases']);
         $this->assertSame(1, $firstCounts['two_factor_settings']);
+        $this->assertSame(1, $firstCounts['security_settings']);
         $this->assertFalse(TwoFactorSetting::query()->findOrFail(1)->global_enabled);
+        $this->assertSame(SecuritySetting::defaults(), SecuritySetting::query()->findOrFail(1)->policy);
         $this->assertSame(0, DB::table('electricity_consumers')->count());
+    }
+
+    public function test_seeder_preserves_existing_configuration_and_custom_roles(): void
+    {
+        config([
+            'app.admin_default_email' => 'delivery-admin@example.test',
+            'app.admin_default_password' => 'DeliveryTestPassword!123',
+            'app.admin_default_phone' => '03000000001',
+        ]);
+
+        $this->seed(DatabaseSeeder::class);
+        $customRole = Role::query()->create([
+            'name' => 'custom-reviewer',
+            'guard_name' => 'web',
+            'display_name' => 'Custom Reviewer',
+            'description' => 'Created outside the default seed data.',
+        ]);
+        $settings = SecuritySetting::query()->findOrFail(1);
+        $settings->update(['policy' => [...$settings->policy, 'password_min_length' => 14]]);
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertTrue(Role::query()->whereKey($customRole->id)->exists());
+        $this->assertSame(14, SecuritySetting::query()->findOrFail(1)->policy['password_min_length']);
     }
 
     private function seededCounts(): array
@@ -58,7 +86,7 @@ class DatabaseSeederIntegrityTest extends TestCase
             'permissions' => DB::table('permissions')->count(),
             'admins' => DB::table('role_user')
                 ->join('roles', 'roles.id', '=', 'role_user.role_id')
-                ->where('roles.name', 'admin')
+                ->where('roles.name', 'super-admin')
                 ->count(),
             'home_pages' => DB::table('cms_pages')->where('slug', 'home')->count(),
             'home_sections' => DB::table('cms_page_sections')->where('cms_page_id', $homePageId)->count(),
@@ -66,6 +94,7 @@ class DatabaseSeederIntegrityTest extends TestCase
             'website_settings' => DB::table('website_settings')->count(),
             'scheme_phases' => DB::table('scheme_phases')->count(),
             'two_factor_settings' => DB::table('two_factor_settings')->count(),
+            'security_settings' => DB::table('security_settings')->count(),
         ];
     }
 }

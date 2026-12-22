@@ -56,7 +56,7 @@ class SystemLoggingTest extends TestCase
             'country' => 'Other',
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
-        $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
+        $user->assignRole('applicant');
 
         return $user;
     }
@@ -249,7 +249,7 @@ class SystemLoggingTest extends TestCase
     public function test_audit_logs_capture_create_update_delete_exclude_secrets_and_ignore_gets(): void
     {
         $admin = User::query()->where('email', 'admin@jobportal.local')->firstOrFail();
-        $userRole = Role::query()->where('name', 'user')->firstOrFail();
+        $userRole = Role::query()->where('name', 'applicant')->firstOrFail();
         $adminToken = $admin->createToken('audit-admin')->plainTextToken;
 
         // Read-only GET requests must not create audit logs
@@ -452,7 +452,7 @@ class SystemLoggingTest extends TestCase
             'user_id' => $standardUser->id,
             'email' => $standardUser->email,
             'user_name' => $standardUser->name,
-            'user_role' => 'user',
+            'user_role' => 'applicant',
             'action' => 'failed_login',
             'status' => 'failed',
             'failure_reason' => 'Invalid credentials.',
@@ -475,7 +475,8 @@ class SystemLoggingTest extends TestCase
         $this->withToken($adminToken)
             ->getJson("/api/admin/logs/email/{$emailLogId}")
             ->assertOk()
-            ->assertJsonPath('data.failure_reason', 'Simulated bounce');
+            ->assertJsonPath('data.failure_reason', 'Simulated bounce')
+            ->assertJsonPath('data.verification_status', 'verified');
 
         // Pagination check
         $this->withToken($adminToken)

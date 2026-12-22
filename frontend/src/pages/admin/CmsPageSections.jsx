@@ -16,6 +16,7 @@ import {
 
 import api from '../../servicess/api';
 import DashboardLayout from '../../components/DashboardLayout';
+import { useAuth } from '../../context/AuthContext';
 
 const emptyForm = {
     section_key: '',
@@ -35,6 +36,10 @@ const emptyForm = {
 export default function CmsPageSections() {
     const { pageId } = useParams();
     const navigate = useNavigate();
+    const { hasPermission } = useAuth();
+    const canCreate = hasPermission('cms:create') || hasPermission('cms:pages');
+    const canUpdate = hasPermission('cms:update') || hasPermission('cms:pages');
+    const canDelete = hasPermission('cms:delete') || hasPermission('cms:pages');
 
     const [page, setPage] = useState(null);
     const [sections, setSections] = useState([]);
@@ -325,13 +330,15 @@ export default function CmsPageSections() {
                             Refresh
                         </button>
 
-                        <button
-                            onClick={openCreateModal}
-                            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-                        >
-                            <Plus className="size-4" />
-                            Add Section
-                        </button>
+                        {canCreate && (
+                            <button
+                                onClick={openCreateModal}
+                                className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+                            >
+                                <Plus className="size-4" />
+                                Add Section
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -365,12 +372,14 @@ export default function CmsPageSections() {
                             Start adding content to this page.
                         </p>
 
-                        <button
-                            onClick={openCreateModal}
-                            className="mt-4 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
-                        >
-                            Add First Section
-                        </button>
+                        {canCreate && (
+                            <button
+                                onClick={openCreateModal}
+                                className="mt-4 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+                            >
+                                Add First Section
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-4">
@@ -423,32 +432,38 @@ export default function CmsPageSections() {
                                     </div>
 
                                     <div className="flex items-start gap-2">
-                                        <button
-                                            onClick={() => openEditModal(section)}
-                                            title="Edit section"
-                                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                                        >
-                                            <Pencil className="size-4" />
-                                        </button>
+                                        {canUpdate && (
+                                            <button
+                                                onClick={() => openEditModal(section)}
+                                                title="Edit section"
+                                                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                                            >
+                                                <Pencil className="size-4" />
+                                            </button>
+                                        )}
 
-                                        <button
-                                            onClick={() => toggleSection(section)}
-                                            title={section.is_active ? 'Deactivate' : 'Activate'}
-                                            className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                                        >
-                                            {section.is_active
-                                                ? <EyeOff className="size-4" />
-                                                : <Eye className="size-4" />
-                                            }
-                                        </button>
+                                        {canUpdate && (
+                                            <button
+                                                onClick={() => toggleSection(section)}
+                                                title={section.is_active ? 'Deactivate' : 'Activate'}
+                                                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                                            >
+                                                {section.is_active
+                                                    ? <EyeOff className="size-4" />
+                                                    : <Eye className="size-4" />
+                                                }
+                                            </button>
+                                        )}
 
-                                        <button
-                                            onClick={() => handleDelete(section)}
-                                            title="Delete section"
-                                            className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </button>
+                                        {canDelete && (
+                                            <button
+                                                onClick={() => handleDelete(section)}
+                                                title="Delete section"
+                                                className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
+                                            >
+                                                <Trash2 className="size-4" />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             </div>

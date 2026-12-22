@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\{BelongsTo,HasMany};
 
 class ElectricityConsumer extends Model
 {
@@ -17,6 +17,7 @@ class ElectricityConsumer extends Model
         'cnic',
         'disco',
         'district',
+        'feeder_id',
         'address',
         'sanctioned_load',
         'monthly_units',
@@ -43,4 +44,6 @@ class ElectricityConsumer extends Model
     {
         return $this->hasMany(SolarApplication::class, 'electricity_consumer_id');
     }
+
+    public function feeder(): BelongsTo { return $this->belongsTo(Feeder::class); }
 }

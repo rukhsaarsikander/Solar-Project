@@ -26,6 +26,9 @@ class StoreSolarApplicationRequest extends FormRequest
             'phase_id' => ['required', 'integer', 'exists:scheme_phases,id'],
             'bill_reference_number' => ['required', 'string', 'min:6', 'max:32'],
             'undertaking_accepted' => ['required', 'accepted'],
+            'wapda_division_id' => ['nullable','required_with:feeder_id','integer','exists:wapda_divisions,id'],
+            'wapda_sub_division_id' => ['nullable','required_with:feeder_id','integer','exists:wapda_sub_divisions,id'],
+            'feeder_id' => ['nullable','integer','exists:feeders,id'],
         ];
     }
 

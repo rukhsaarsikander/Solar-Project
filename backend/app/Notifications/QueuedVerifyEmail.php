@@ -56,7 +56,9 @@ class QueuedVerifyEmail extends VerifyEmail implements ShouldQueue
      */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return ! ($notifiable instanceof MustVerifyEmail && $notifiable->hasVerifiedEmail());
+        $alreadyVerified = $notifiable instanceof MustVerifyEmail && $notifiable->hasVerifiedEmail();
+        if ($alreadyVerified) EmailLogService::markSkipped($this->trackingUuid, 'Delivery skipped because the email address is already verified.');
+        return ! $alreadyVerified;
     }
 
     /**

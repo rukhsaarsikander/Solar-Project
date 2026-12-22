@@ -41,7 +41,7 @@ class TwoFactorAuthTest extends TestCase
         ];
     }
 
-    private function createVerifiedUser(string $email, string $roleName = 'user', string $password = 'Password123!'): User
+    private function createVerifiedUser(string $email, string $roleName = 'applicant', string $password = 'Password123!'): User
     {
         $user = User::query()->create([
             'name' => 'Test User',
@@ -101,7 +101,7 @@ class TwoFactorAuthTest extends TestCase
         TwoFactorSetting::current()->update(['global_enabled' => false]);
         Role::query()->where('name', 'admin')->update(['two_factor_required' => true]);
 
-        $user = $this->createVerifiedUser('user1@example.com', 'user');
+        $user = $this->createVerifiedUser('user1@example.com', 'applicant');
         $this->enrollUserWithTotp($user);
 
         $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
@@ -130,7 +130,7 @@ class TwoFactorAuthTest extends TestCase
     public function test_2_and_4_global_2fa_enabled_with_no_mandatory_roles_allows_normal_user_login(): void
     {
         $this->enableGlobalTwoFactor([]);
-        $user = $this->createVerifiedUser('normal@example.com', 'user');
+        $user = $this->createVerifiedUser('normal@example.com', 'applicant');
 
         $res = $this->postJson('/api/login', array_merge([
             'email' => $user->email,
@@ -144,7 +144,7 @@ class TwoFactorAuthTest extends TestCase
 
     public function test_3_and_6_admin_role_requires_2fa_and_mandatory_user_without_enrollment_cannot_get_token(): void
     {
-        $this->enableGlobalTwoFactor(['admin']);
+        $this->enableGlobalTwoFactor(['super-admin']);
         $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
 
         $loginRes = $this->postJson('/api/login', array_merge([
@@ -197,7 +197,7 @@ class TwoFactorAuthTest extends TestCase
     public function test_5_7_and_8_user_voluntarily_enables_2fa_and_verifies_correct_and_incorrect_codes(): void
     {
         $this->enableGlobalTwoFactor([]);
-        $user = $this->createVerifiedUser('voluntary@example.com', 'user');
+        $user = $this->createVerifiedUser('voluntary@example.com', 'applicant');
         $enrolled = $this->enrollUserWithTotp($user);
 
         // Verify secret encrypted at rest and recovery codes hashed at rest
@@ -256,7 +256,7 @@ class TwoFactorAuthTest extends TestCase
 
     public function test_9_and_10_expired_and_reused_challenges_are_rejected(): void
     {
-        $this->enableGlobalTwoFactor(['admin']);
+        $this->enableGlobalTwoFactor(['super-admin']);
         $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
         $enrolled = $this->enrollUserWithTotp($admin);
 
@@ -304,7 +304,7 @@ class TwoFactorAuthTest extends TestCase
     public function test_11_and_12_valid_recovery_code_works_once_and_cannot_be_reused(): void
     {
         $this->enableGlobalTwoFactor([]);
-        $user = $this->createVerifiedUser('recovery@example.com', 'user');
+        $user = $this->createVerifiedUser('recovery@example.com', 'applicant');
         $enrolled = $this->enrollUserWithTotp($user);
         $recoveryCode = $enrolled['recovery_codes'][0];
         $secondRecoveryCode = $enrolled['recovery_codes'][1];
@@ -374,12 +374,12 @@ class TwoFactorAuthTest extends TestCase
             'is_system' => false,
             'two_factor_required' => true,
         ]);
-        $userRole = Role::query()->where('name', 'user')->firstOrFail();
+        $userRole = Role::query()->where('name', 'applicant')->firstOrFail();
         $userRole->update(['two_factor_required' => false]);
 
         $this->enableGlobalTwoFactor(['reviewer']);
 
-        $multiRoleUser = $this->createVerifiedUser('multi@example.com', 'user');
+        $multiRoleUser = $this->createVerifiedUser('multi@example.com', 'applicant');
         $multiRoleUser->roles()->sync([$userRole->id, $reviewerRole->id]);
 
         $this->assertTrue($multiRoleUser->fresh()->requiresTwoFactor());
@@ -398,9 +398,9 @@ class TwoFactorAuthTest extends TestCase
     public function test_14_admin_changes_mandatory_role_settings_with_rbac_protection(): void
     {
         $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
-        $normalUser = $this->createVerifiedUser('nonadmin@example.com', 'user');
+        $normalUser = $this->createVerifiedUser('nonadmin@example.com', 'applicant');
         $adminRole = Role::query()->where('name', 'admin')->firstOrFail();
-        $userRole = Role::query()->where('name', 'user')->firstOrFail();
+        $userRole = Role::query()->where('name', 'applicant')->firstOrFail();
 
         // Non-admin cannot access admin 2FA settings
         $this->actingAs($normalUser, 'sanctum')
@@ -444,7 +444,7 @@ class TwoFactorAuthTest extends TestCase
 
     public function test_15a_user_cannot_disable_mandatory_2fa(): void
     {
-        $this->enableGlobalTwoFactor(['admin']);
+        $this->enableGlobalTwoFactor(['super-admin']);
         $admin = User::query()->where('email', config('app.admin_default_email'))->firstOrFail();
         $this->enrollUserWithTotp($admin);
 
@@ -463,7 +463,7 @@ class TwoFactorAuthTest extends TestCase
     public function test_15b_optional_user_can_regenerate_recovery_codes_and_disable_2fa(): void
     {
         $this->enableGlobalTwoFactor([]);
-        $user = $this->createVerifiedUser('optional@example.com', 'user');
+        $user = $this->createVerifiedUser('optional@example.com', 'applicant');
         $enrolled = $this->enrollUserWithTotp($user);
         $userToken = $user->createToken('optional-token')->plainTextToken;
 

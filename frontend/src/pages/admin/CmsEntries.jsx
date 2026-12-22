@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Trash2, X, Save } from 'lucide-react';
 import api from '../../servicess/api';
 import DashboardLayout from '../../components/DashboardLayout';
+import { useAuth } from '../../context/AuthContext';
 
 const collectionConfig = {
     faqs: {
@@ -48,6 +49,10 @@ function toDateTimeInput(value) {
 }
 
 export default function CmsEntries({ type }) {
+    const { hasPermission } = useAuth();
+    const canCreate = hasPermission('cms:create') || hasPermission('cms:pages');
+    const canUpdate = hasPermission('cms:update') || hasPermission('cms:pages');
+    const canDelete = hasPermission('cms:delete') || hasPermission('cms:pages');
     const config = collectionConfig[type];
     const [entries, setEntries] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -181,9 +186,11 @@ export default function CmsEntries({ type }) {
                         }} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                             <RefreshCw className="size-4" /> Refresh
                         </button>
-                        <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
-                            <Plus className="size-4" /> Add {type === 'faqs' ? 'FAQ' : 'Announcement'}
-                        </button>
+                        {canCreate && (
+                            <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">
+                                <Plus className="size-4" /> Add {type === 'faqs' ? 'FAQ' : 'Announcement'}
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -223,8 +230,8 @@ export default function CmsEntries({ type }) {
                                             </td>
                                             <td className="px-5 py-4">
                                                 <div className="flex justify-end gap-2">
-                                                    <button onClick={() => openEdit(entry)} aria-label="Edit entry" className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"><Pencil className="size-4" /></button>
-                                                    <button onClick={() => handleDelete(entry)} aria-label="Delete entry" className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"><Trash2 className="size-4" /></button>
+                                                    {canUpdate && <button onClick={() => openEdit(entry)} aria-label="Edit entry" className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"><Pencil className="size-4" /></button>}
+                                                    {canDelete && <button onClick={() => handleDelete(entry)} aria-label="Delete entry" className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"><Trash2 className="size-4" /></button>}
                                                 </div>
                                             </td>
                                         </tr>

@@ -19,8 +19,11 @@ class AuditLog extends Model
         'subject_type',
         'subject_id',
         'description',
+        'status',
         'old_values',
         'new_values',
+        'metadata',
+        'correlation_id',
         'ip_address',
         'user_agent',
         'created_at',
@@ -31,6 +34,7 @@ class AuditLog extends Model
         return [
             'old_values' => 'array',
             'new_values' => 'array',
+            'metadata' => 'array',
             'created_at' => 'datetime',
         ];
     }

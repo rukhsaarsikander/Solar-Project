@@ -12,11 +12,13 @@ class EmailLog extends Model
     public const STATUS_SENT = 'sent';
 
     public const STATUS_FAILED = 'failed';
+    public const STATUS_SKIPPED = 'skipped';
 
     public const STATUSES = [
         self::STATUS_QUEUED,
         self::STATUS_SENT,
         self::STATUS_FAILED,
+        self::STATUS_SKIPPED,
     ];
 
     protected $fillable = [
@@ -28,6 +30,7 @@ class EmailLog extends Model
         'status',
         'attempts',
         'failure_reason',
+        'provider_response',
         'queue_job_id',
         'tracking_uuid',
         'queued_at',

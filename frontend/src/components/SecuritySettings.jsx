@@ -18,6 +18,7 @@ export default function SecuritySettings({ onStatusUpdated }) {
     const [status, setStatus] = useState(null);
     const [loading, setLoading] = useState(true);
     const [showSetup, setShowSetup] = useState(false);
+    const [trustedDevices, setTrustedDevices] = useState([]);
 
     const [regenPassword, setRegenPassword] = useState('');
     const [regenError, setRegenError] = useState('');
@@ -39,6 +40,10 @@ export default function SecuritySettings({ onStatusUpdated }) {
         }
     }, []);
 
+    const loadTrustedDevices = useCallback(() => {
+        api.get('/api/trusted-devices').then(({ data }) => setTrustedDevices(data.data || [])).catch(() => setTrustedDevices([]));
+    }, []);
+
     useEffect(() => {
         let active = true;
         api.get('/api/2fa/status')
@@ -55,6 +60,8 @@ export default function SecuritySettings({ onStatusUpdated }) {
             active = false;
         };
     }, []);
+
+    useEffect(() => { loadTrustedDevices(); }, [loadTrustedDevices]);
 
     const handleRegenerateCodes = async (e) => {
         e.preventDefault();
@@ -187,6 +194,26 @@ export default function SecuritySettings({ onStatusUpdated }) {
 
             {enabled && (
                 <div className="space-y-6">
+                    {status?.trusted_devices_enabled && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-800">Trusted devices</h4>
+                                    <p className="mt-1 text-xs text-slate-500">These devices can skip the 2FA code after your password is accepted.</p>
+                                </div>
+                                {trustedDevices.length > 0 && <button type="button" className="text-xs font-semibold text-rose-700" onClick={async () => { await api.delete('/api/trusted-devices'); setTrustedDevices([]); }}>Revoke all</button>}
+                            </div>
+                            <div className="mt-4 space-y-2">
+                                {trustedDevices.length === 0 && <p className="text-xs text-slate-500">No trusted devices.</p>}
+                                {trustedDevices.map((device) => (
+                                    <div key={device.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs">
+                                        <div><p className="font-semibold text-slate-800">{device.name}</p><p className="text-slate-500">Expires {new Date(device.expires_at).toLocaleDateString()}</p></div>
+                                        <button type="button" className="font-semibold text-rose-700" onClick={async () => { await api.delete(`/api/trusted-devices/${device.id}`); loadTrustedDevices(); }}>Revoke</button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="rounded-xl border border-slate-200 bg-white p-4">
                             <p className="text-xs font-semibold text-slate-500">{t.confirmedAt}</p>

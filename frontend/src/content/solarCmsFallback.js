@@ -31,7 +31,7 @@ export const fallbackSections = {
         heading: 'Chief Minister Punjab Free Solar Panel Scheme',
         content: 'Join the initiative to make Pakistan greener and more sustainable with solar energy. Save on your electricity bills and contribute to a cleaner environment.',
         image: heroImage,
-        data: { eyebrow: 'Welcome To', registration_notice: 'Registrations for the CM Solar Scheme are now closed.' },
+        data: { eyebrow: 'Welcome To', registration_notice: 'Registrations for the CM Solar Scheme are opened.' },
     },
     about: {
         heading: 'About the Scheme',
@@ -99,7 +99,7 @@ export const fallbackSectionsUr = {
         content: 'شمسی توانائی کے ذریعے پاکستان کو سرسبز اور پائیدار بنانے کے اقدام میں شامل ہوں۔ بجلی کے بلوں میں بچت کریں اور صاف ستھرے ماحول کے لیے اپنا کردار ادا کریں۔',
         data: {
             eyebrow: 'خوش آمدید',
-            registration_notice: 'وزیر اعلیٰ سولر اسکیم کے لیے رجسٹریشن فی الحال بند ہے۔',
+            registration_notice: 'وزیر اعلیٰ سولر اسکیم کے لیے رجسٹریشن فی الحال کھلی ہے۔',
         },
     },
     about: {

@@ -13,10 +13,12 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             LocationSeeder::class,
+            PunjabDistrictGeoJsonSeeder::class,
             RbacSeeder::class,
             SchemePhaseSeeder::class,
             CmsDefaultsSeeder::class,
             TwoFactorSettingsSeeder::class,
+            SecuritySettingsSeeder::class,
         ]);
     }
 }

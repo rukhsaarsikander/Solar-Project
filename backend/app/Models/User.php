@@ -8,18 +8,17 @@ use App\Services\EmailLogService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 use Throwable;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     protected $fillable = [
         'name',
@@ -39,6 +38,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     protected $hidden = [
         'password',
+        'password_history',
         'remember_token',
         'two_factor_secret',
         'two_factor_pending_secret',
@@ -49,6 +49,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'password_history' => 'array',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
             'two_factor_secret' => 'encrypted',
@@ -57,11 +58,6 @@ class User extends Authenticatable implements MustVerifyEmail
             'two_factor_confirmed_at' => 'datetime',
             'two_factor_last_used_timestep' => 'integer',
         ];
-    }
-
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::class, 'role_user');
     }
 
     public function activityLogs(): HasMany
@@ -77,6 +73,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function twoFactorChallenges(): HasMany
     {
         return $this->hasMany(TwoFactorChallenge::class);
+    }
+
+    public function trustedDevices(): HasMany
+    {
+        return $this->hasMany(TrustedDevice::class);
     }
 
     public function province(): BelongsTo
@@ -99,38 +100,14 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Tehsil::class, 'tehsil_id', 'id');
     }
 
-    public function hasRole(string $roleName): bool
-    {
-        $this->loadMissing('roles');
-
-        return $this->roles->contains('name', $roleName);
-    }
-
-    public function hasAnyRole(array $roleNames): bool
-    {
-        $this->loadMissing('roles');
-
-        return $this->roles->whereIn('name', $roleNames)->isNotEmpty();
-    }
-
-    public function getAllPermissions(): Collection
-    {
-        $this->loadMissing('roles.permissions');
-
-        return $this->roles
-            ->flatMap(fn (Role $role) => $role->permissions)
-            ->unique('id')
-            ->values();
-    }
-
     public function hasPermission(string $permissionName): bool
     {
-        return $this->getAllPermissions()->contains('name', $permissionName);
+        return $this->checkPermissionTo($permissionName, 'web');
     }
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('admin') || $this->hasPermission('admin:dashboard');
+        return $this->hasAnyRole(['super-admin', 'admin']) || $this->hasPermission('admin:dashboard');
     }
 
     public function requiresTwoFactor(): bool

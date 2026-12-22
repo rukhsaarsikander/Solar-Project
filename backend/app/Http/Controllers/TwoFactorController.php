@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\WebsiteSetting;
+
 use App\Models\ActivityLog;
 use App\Models\TwoFactorChallenge;
 use App\Models\TwoFactorSetting;
 use App\Models\User;
 use App\Services\LoginLogService;
 use App\Services\TwoFactorService;
+use App\Services\AuthThrottleService;
+use App\Services\TrustedDeviceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
 class TwoFactorController extends Controller
@@ -33,6 +36,7 @@ class TwoFactorController extends Controller
             'two_factor_required' => $user->requiresTwoFactor(),
             'two_factor_confirmed_at' => $user->two_factor_confirmed_at?->toIso8601String(),
             'remaining_recovery_codes' => $user->twoFactorRecoveryCodes()->whereNull('used_at')->count(),
+            'trusted_devices_enabled' => app(TrustedDeviceService::class)->enabled(),
         ]);
     }
 
@@ -126,6 +130,7 @@ class TwoFactorController extends Controller
         }
 
         $this->twoFactor->disableForUser($user);
+        app(TrustedDeviceService::class)->revokeAll($user);
 
         ActivityLog::record(
             'two_factor.disabled',
@@ -194,6 +199,7 @@ class TwoFactorController extends Controller
             'challenge_token' => ['required', 'string'],
             'code' => ['required', 'string'],
             'use_recovery_code' => ['sometimes', 'boolean'],
+            'trust_device' => ['sometimes', 'boolean'],
         ]);
 
         $challenge = $this->twoFactor->findChallenge($validated['challenge_token']);
@@ -202,6 +208,13 @@ class TwoFactorController extends Controller
         }
 
         $user = $challenge->user;
+        $throttle = app(AuthThrottleService::class);
+        $throttleIdentity = (string) $challenge->id;
+        if ($retryAfter = $throttle->blocked('otp', $throttleIdentity, $request)) {
+            LoginLogService::record('auth_throttled', 'failed', $user, $user->email, 'Temporary OTP throttle.', $request);
+            return response()->json(['success' => false, 'code' => 'TWO_FACTOR_THROTTLED', 'message' => 'Too many verification attempts. Please try again later.', 'retry_after' => $retryAfter], 429)
+                ->header('Retry-After', (string) $retryAfter);
+        }
         $codeInput = trim($validated['code']);
         $useRecoveryCode = (bool) ($validated['use_recovery_code'] ?? false);
 
@@ -211,6 +224,7 @@ class TwoFactorController extends Controller
             : $this->twoFactor->verifyAndConsumeRecoveryCode($user, $codeInput);
 
         if (! $verified) {
+            $throttle->hit('otp', $throttleIdentity, $request);
             $this->twoFactor->recordFailedChallengeAttempt($challenge);
 
             ActivityLog::record(
@@ -247,7 +261,9 @@ class TwoFactorController extends Controller
             ], 422);
         }
 
-        return $this->completeAuthenticatedLogin($request, $user, $isTotp ? 'totp' : 'recovery_code');
+        $throttle->clearIdentity('otp', $throttleIdentity);
+
+        return $this->completeAuthenticatedLogin($request, $user, $isTotp ? 'totp' : 'recovery_code', [], (bool) ($validated['trust_device'] ?? false));
     }
 
     /**
@@ -379,6 +395,14 @@ class TwoFactorController extends Controller
             ], 403);
         }
 
+        if (! $user->isAdmin() && ! WebsiteSetting::registrationLoginEnabled()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'APPLICANT_LOGIN_DISABLED',
+                'message' => 'Applicant login is currently unavailable. Please try again later.',
+            ], 403);
+        }
+
         return null;
     }
 
@@ -386,16 +410,12 @@ class TwoFactorController extends Controller
         Request $request,
         User $user,
         string $method,
-        array $extra = []
+        array $extra = [],
+        bool $trustDevice = false
     ): JsonResponse {
         $user->forceFill(['last_login_at' => now()])->save();
 
-        if ($request->hasSession()) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
-        }
-
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $token = \App\Services\SecuritySession::issue($request, $user);
 
         LoginLogService::record(
             action: $user->isAdmin() ? 'admin_login' : 'login',
@@ -412,11 +432,21 @@ class TwoFactorController extends Controller
             $request
         );
 
-        return response()->json(array_merge([
+        $response = response()->json(array_merge([
             'success' => true,
             'message' => 'Signed in successfully.',
             'user' => $user->toAuthPayload(),
             'token' => $token,
         ], $extra));
+
+        $trustedDevices = app(TrustedDeviceService::class);
+        if ($trustDevice && $trustedDevices->enabled() && $user->two_factor_enabled) {
+            [$device, $cookie] = $trustedDevices->create($user, $request);
+            LoginLogService::record('trusted_device', 'success', $user, $user->email, request: $request);
+            ActivityLog::record('trusted_device.created', "{$user->name} trusted a device.", $device->id, $request);
+            $response->withCookie($cookie);
+        }
+
+        return $response;
     }
 }

@@ -32,7 +32,7 @@ class SchemePhaseTest extends TestCase
             'country' => 'Other',
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
-        $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
+        $user->assignRole('applicant');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/scheme-phases/active')

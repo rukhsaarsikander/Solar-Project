@@ -600,3 +600,19 @@ export const DASHBOARD_COPY = {
 export function dashboardText(template, values = {}) {
     return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 }
+
+// Copy for newer administration modules that were added after the original dictionary.
+export const ADMIN_EXTENDED_COPY = {
+    en: {
+        nav: { rolesPermissions:'Roles & permissions', geographicalLocations:'Geographical locations', provinces:'Provinces', divisions:'Divisions', districts:'Districts', tehsils:'Tehsils', wapdaDistribution:'WAPDA distribution', wapdaDivisions:'WAPDA divisions', subDivisions:'Subdivisions', feeders:'Feeders', electricityConsumers:'Electricity consumers', feederVerifications:'Feeder verifications', ballotManagement:'Ballot management', reportsAnalytics:'Reports & analytics', securitySettings:'Security settings' },
+        rolesDescription:'Configure permissions for the five system roles.',
+        roles: { 'super-admin':'Super Admin', admin:'Admin', applicant:'Applicant', 'application-manager':'Application Manager', 'cms-manager':'CMS Manager' },
+        district: { mapTitle:'Punjab district-wise users', mapSubtitle:'Hover for totals or select a district to inspect users', chartTitle:'District registration breakdown', usersAcross:'{users} users across {active} of {total} districts', refresh:'Refresh', highest:'Highest', alphabetical:'A–Z', all:'All', active:'Active', loadingChart:'Loading chart data…', noActive:'No active districts with registered users yet.', loadingMap:'Loading district map…', mappedUsers:'Mapped users', activeDistricts:'Active districts', selectDistrict:'Select a district', selectHint:'Select any boundary on the map to inspect its registered users.', selected:'Selected', loadingUsers:'Loading users…', noUsers:'No registered users in this district.', users:'Users', user:'user', usersPlural:'users', high:'High', clearSelection:'Clear selected district', chartLabel:'District registered users bar chart', mapScale:'Map color scale from no users to highest count', loadError:'Unable to load district data.' },
+    },
+    ur: {
+        nav: { rolesPermissions:'کردار اور اجازتیں', geographicalLocations:'جغرافیائی مقامات', provinces:'صوبے', divisions:'ڈویژن', districts:'اضلاع', tehsils:'تحصیلیں', wapdaDistribution:'واپڈا تقسیم', wapdaDivisions:'واپڈا ڈویژن', subDivisions:'ذیلی ڈویژن', feeders:'فیڈرز', electricityConsumers:'بجلی کے صارفین', feederVerifications:'فیڈر کی تصدیق', ballotManagement:'قرعہ اندازی کا انتظام', reportsAnalytics:'رپورٹس اور تجزیات', securitySettings:'حفاظتی ترتیبات' },
+        rolesDescription:'نظام کے پانچ کرداروں کے لیے اجازتیں مرتب کریں۔',
+        roles: { 'super-admin':'اعلیٰ منتظم', admin:'منتظم', applicant:'درخواست گزار', 'application-manager':'درخواستوں کا منتظم', 'cms-manager':'مواد کا منتظم' },
+        district: { mapTitle:'پنجاب کے اضلاع کے لحاظ سے صارفین', mapSubtitle:'تعداد دیکھنے کے لیے نشان رکھیں یا صارفین دیکھنے کے لیے ضلع منتخب کریں', chartTitle:'اضلاع میں رجسٹریشن کی تفصیل', usersAcross:'{total} اضلاع میں سے {active} اضلاع میں {users} صارفین', refresh:'تازہ کریں', highest:'سب سے زیادہ', alphabetical:'الف تا یے', all:'تمام', active:'فعال', loadingChart:'چارٹ کا ڈیٹا لوڈ ہو رہا ہے…', noActive:'ابھی کسی فعال ضلع میں رجسٹرڈ صارف موجود نہیں۔', loadingMap:'اضلاع کا نقشہ لوڈ ہو رہا ہے…', mappedUsers:'نقشے پر صارفین', activeDistricts:'فعال اضلاع', selectDistrict:'ضلع منتخب کریں', selectHint:'رجسٹرڈ صارفین دیکھنے کے لیے نقشے پر کسی ضلع کو منتخب کریں۔', selected:'منتخب ضلع', loadingUsers:'صارفین لوڈ ہو رہے ہیں…', noUsers:'اس ضلع میں کوئی رجسٹرڈ صارف نہیں۔', users:'صارفین', user:'صارف', usersPlural:'صارفین', high:'زیادہ', clearSelection:'منتخب ضلع ختم کریں', chartLabel:'اضلاع میں رجسٹرڈ صارفین کا چارٹ', mapScale:'صارفین کی تعداد کے مطابق نقشے کے رنگ', loadError:'اضلاع کا ڈیٹا لوڈ نہیں ہو سکا۔' },
+    },
+};

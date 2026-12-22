@@ -8,6 +8,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminDashboardController extends Controller
 {
@@ -59,5 +61,70 @@ class AdminDashboardController extends Controller
             'role_distribution' => $roles,
             'recent_activity' => $recentActivity,
         ]);
+    }
+
+    public function districtUsers(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'district_id' => ['nullable', 'integer', 'exists:tbl_district,Id'],
+        ]);
+
+        $districts = DB::table('tbl_district as districts')
+            ->join('tbl_province as provinces', 'provinces.id', '=', 'districts.province_id')
+            ->leftJoin('users', 'users.district_id', '=', 'districts.Id')
+            ->whereRaw('LOWER(provinces.name) = ?', ['punjab'])
+            ->where('districts.active', 'Y')
+            ->groupBy('districts.Id', 'districts.district_name', 'districts.urdu_name')
+            ->orderBy('districts.district_name')
+            ->get([
+                'districts.Id as id',
+                'districts.district_name as name',
+                'districts.urdu_name as name_ur',
+                DB::raw('COUNT(users.id) as user_count'),
+            ])
+            ->map(fn ($district) => [
+                'id' => (int) $district->id,
+                'name' => $district->name,
+                'name_ur' => $district->name_ur,
+                'map_name' => $this->districtMapName($district->name),
+                'user_count' => (int) $district->user_count,
+            ]);
+
+        $users = collect();
+        if (! empty($validated['district_id'])) {
+            $users = User::query()
+                ->where('district_id', $validated['district_id'])
+                ->orderByDesc('created_at')
+                ->get(['id', 'name', 'email', 'phone', 'is_active', 'created_at'])
+                ->map(fn (User $user) => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                    'is_active' => (bool) $user->is_active,
+                    'registered_at' => $user->created_at?->toIso8601String(),
+                ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'districts' => $districts,
+            'users' => $users,
+            'generated_at' => now()->toIso8601String(),
+        ]);
+    }
+
+    private function districtMapName(string $name): string
+    {
+        $normalized = strtoupper(trim($name));
+
+        return match ($normalized) {
+            'D.G. KHAN', 'DG KHAN', 'D G KHAN' => 'DERA GHAZI KHAN',
+            'MANDI BAHUDDIN', 'MANDI BAHA-UD-DIN' => 'MANDI BAHAUDDIN',
+            'RAHIMYAR KHAN', 'RAHIM YAR KHAN' => 'RAHIM YAR KHAN',
+            'TOBA TEK SING', 'T.T. SINGH', 'T.T SINGH' => 'TOBA TEK SINGH',
+            'LEIAH' => 'LAYYAH',
+            default => $normalized,
+        };
     }
 }

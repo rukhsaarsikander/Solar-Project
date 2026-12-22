@@ -1,4 +1,4 @@
-import { Edit2, Lock, Plus, Search, Shield, Trash2, Users, X } from 'lucide-react';
+import { Edit2, Lock, RotateCcw, Search, Shield, Trash2, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ConfirmModal from '../../components/ConfirmModal';
 import DashboardLayout from '../../components/DashboardLayout';
@@ -17,13 +17,22 @@ const emptyRoleForm = {
 };
 
 export default function RoleManagement() {
-    const { refreshUser } = useAuth();
+    const { hasRole, refreshUser } = useAuth();
     const { toast } = useToast();
+    const isSuperAdmin = hasRole('super-admin');
 
+    const [activeTab, setActiveTab] = useState('active');
     const [roles, setRoles] = useState([]);
     const [meta, setMeta] = useState(null);
     const [allPermissions, setAllPermissions] = useState([]);
     const [loading, setLoading] = useState(true);
+
+    const [trashedRoles, setTrashedRoles] = useState([]);
+    const [trashMeta, setTrashMeta] = useState(null);
+    const [loadingTrash, setLoadingTrash] = useState(false);
+    const [restoringId, setRestoringId] = useState(null);
+    const [forceDeleteTarget, setForceDeleteTarget] = useState(null);
+    const [forceDeleting, setForceDeleting] = useState(false);
 
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
@@ -68,12 +77,36 @@ export default function RoleManagement() {
         }
     }, [search, page, toast]);
 
+    const loadTrashedRoles = useCallback(async () => {
+        if (!isSuperAdmin) return;
+        setLoadingTrash(true);
+        try {
+            const response = await api.get('/api/admin/roles/trash', {
+                params: {
+                    search: search || undefined,
+                    page,
+                    per_page: 10,
+                },
+            });
+            setTrashedRoles(response.data.data || []);
+            setTrashMeta(response.data.meta || null);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to load deleted roles.');
+        } finally {
+            setLoadingTrash(false);
+        }
+    }, [isSuperAdmin, search, page, toast]);
+
     useEffect(() => {
         const timer = setTimeout(() => {
-            loadRoles();
+            if (activeTab === 'trash') {
+                loadTrashedRoles();
+            } else {
+                loadRoles();
+            }
         }, 200);
         return () => clearTimeout(timer);
-    }, [loadRoles]);
+    }, [activeTab, loadRoles, loadTrashedRoles]);
 
     const permissionsByModule = useMemo(() => {
         return allPermissions.reduce((acc, perm) => {
@@ -83,13 +116,6 @@ export default function RoleManagement() {
             return acc;
         }, {});
     }, [allPermissions]);
-
-    const openCreateModal = () => {
-        setEditingRole(null);
-        setForm(emptyRoleForm);
-        setFormErrors({});
-        setModalOpen(true);
-    };
 
     const openEditModal = (role) => {
         setEditingRole(role);
@@ -162,9 +188,9 @@ export default function RoleManagement() {
         setDeleting(true);
         try {
             const response = await api.delete(`/api/admin/roles/${deleteTarget.id}`);
-            toast.success(response.data.message || 'Role deleted.');
+            toast.success(response.data.message || 'Role moved to trash.');
             setDeleteTarget(null);
-            loadRoles();
+            await Promise.all([loadRoles(), refreshUser()]);
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to delete role.');
         } finally {
@@ -172,14 +198,77 @@ export default function RoleManagement() {
         }
     };
 
+    const handleRestoreRole = async (role) => {
+        setRestoringId(role.id);
+        try {
+            const response = await api.post(`/api/admin/roles/${role.id}/restore`);
+            toast.success(response.data.message || 'Role restored successfully.');
+            await Promise.all([loadTrashedRoles(), loadRoles(), refreshUser()]);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to restore role.');
+        } finally {
+            setRestoringId(null);
+        }
+    };
+
+    const handleForceDeleteRole = async () => {
+        if (!forceDeleteTarget) return;
+        setForceDeleting(true);
+        try {
+            const response = await api.delete(`/api/admin/roles/${forceDeleteTarget.id}/force`);
+            toast.success(response.data.message || 'Role permanently deleted.');
+            setForceDeleteTarget(null);
+            await Promise.all([loadTrashedRoles(), refreshUser()]);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to permanently delete role.');
+        } finally {
+            setForceDeleting(false);
+        }
+    };
+
     return (
         <DashboardLayout
-            title="Role Management"
-            subtitle="Create custom roles, protect core system roles, and map permissions"
+            title="Roles & Permissions"
+            subtitle="Super Admin access for the five protected portal roles and their permission assignments"
         >
             <div className="space-y-5">
-                {/* Toolbar */}
+                {/* View Switcher & Toolbar */}
                 <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setActiveTab('active');
+                                setPage(1);
+                            }}
+                            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                activeTab === 'active'
+                                    ? 'bg-teal-700 text-white'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                            }`}
+                        >
+                            <Shield className="size-4" />
+                            <span>Active Roles</span>
+                        </button>
+                        {isSuperAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveTab('trash');
+                                    setPage(1);
+                                }}
+                                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                                    activeTab === 'trash'
+                                        ? 'bg-rose-700 text-white'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                                }`}
+                            >
+                                <Trash2 className="size-4" />
+                                <span>Trash / Deleted</span>
+                            </button>
+                        )}
+                    </div>
+
                     <div className="relative max-w-md flex-1">
                         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                         <input
@@ -189,22 +278,67 @@ export default function RoleManagement() {
                                 setSearch(e.target.value);
                                 setPage(1);
                             }}
-                            placeholder="Search roles by name or description..."
+                            placeholder={activeTab === 'trash' ? 'Search deleted roles...' : 'Search roles by name or description...'}
                             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-800 outline-none transition focus:border-teal-700 focus:ring-4 focus:ring-teal-700/10"
                         />
                     </div>
-
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-teal-800"
-                    >
-                        <Plus className="size-4" />
-                        <span>Create Custom Role</span>
-                    </button>
                 </div>
 
-                {/* Roles Grid / Table */}
+                {activeTab === 'trash' && isSuperAdmin ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+                        {loadingTrash ? (
+                            <div className="p-10 text-center text-sm text-slate-400">Loading deleted roles...</div>
+                        ) : trashedRoles.length === 0 ? (
+                            <div className="p-10 text-center text-sm text-slate-400">No deleted roles in trash.</div>
+                        ) : (
+                            <div className="divide-y divide-slate-100">
+                                {trashedRoles.map((role) => (
+                                    <div key={role.id} className="flex flex-col justify-between gap-4 p-5 transition hover:bg-slate-50/60 lg:flex-row lg:items-center">
+                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                            <div className="flex flex-wrap items-center gap-2.5">
+                                                <span className="inline-flex items-center gap-1.5 text-base font-bold text-slate-800">
+                                                    <Shield className="size-4 text-rose-600" />
+                                                    {role.display_name}
+                                                </span>
+                                                <code className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{role.name}</code>
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                                                    <Users className="size-3" />
+                                                    {role.users_count} {role.users_count === 1 ? 'user' : 'users'}
+                                                </span>
+                                                <span className="text-xs text-slate-400">
+                                                    Deleted {role.deleted_at ? new Date(role.deleted_at).toLocaleString() : 'recently'}
+                                                </span>
+                                            </div>
+                                            {role.description && <p className="text-sm text-slate-500">{role.description}</p>}
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-2">
+                                            <button
+                                                type="button"
+                                                disabled={restoringId === role.id}
+                                                onClick={() => handleRestoreRole(role)}
+                                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
+                                            >
+                                                <RotateCcw className="size-3.5" />
+                                                <span>{restoringId === role.id ? 'Restoring...' : 'Restore'}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={role.is_system || role.name === 'super-admin'}
+                                                onClick={() => setForceDeleteTarget(role)}
+                                                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                <Trash2 className="size-3.5" />
+                                                <span>Delete Permanently</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <Pagination meta={trashMeta} onPageChange={setPage} />
+                    </div>
+                ) : (
+                /* Roles Grid / Table */
                 <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
                     {loading ? (
                         <div className="p-10 text-center text-sm text-slate-400">Loading roles...</div>
@@ -263,8 +397,10 @@ export default function RoleManagement() {
                                     <div className="flex shrink-0 items-center gap-2">
                                         <button
                                             type="button"
+                                            disabled={role.name === 'super-admin'}
                                             onClick={() => openEditModal(role)}
-                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-teal-700/40 hover:text-teal-700"
+                                            title={role.name === 'super-admin' ? 'Super Admin always has full access' : 'Edit role permissions'}
+                                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-teal-700/40 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
                                         >
                                             <Edit2 className="size-3.5" />
                                             <span>Edit & Map Permissions</span>
@@ -289,6 +425,7 @@ export default function RoleManagement() {
                     )}
                     <Pagination meta={meta} onPageChange={setPage} />
                 </div>
+                )}
             </div>
 
             {/* Create / Edit Role Modal */}
@@ -457,12 +594,22 @@ export default function RoleManagement() {
 
             <ConfirmModal
                 open={Boolean(deleteTarget)}
-                title="Delete Custom Role"
-                description={`Are you sure you want to delete the role "${deleteTarget?.display_name}"? Users assigned only this role will lose its associated permissions.`}
-                confirmLabel="Delete Role"
+                title="Move Role to Trash"
+                description={`Are you sure you want to move the role "${deleteTarget?.display_name}" to trash? Users and permissions assigned to it will be excluded while trashed and preserved if restored.`}
+                confirmLabel="Move to Trash"
                 loading={deleting}
                 onConfirm={handleDeleteRole}
                 onCancel={() => setDeleteTarget(null)}
+            />
+
+            <ConfirmModal
+                open={Boolean(forceDeleteTarget)}
+                title="Permanently Delete Role"
+                description={`Permanently delete "${forceDeleteTarget?.display_name}"? This action cannot be undone and will remove all remaining user and permission associations.`}
+                confirmLabel="Delete Permanently"
+                loading={forceDeleting}
+                onConfirm={handleForceDeleteRole}
+                onCancel={() => setForceDeleteTarget(null)}
             />
         </DashboardLayout>
     );

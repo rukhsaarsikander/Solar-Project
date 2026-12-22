@@ -157,6 +157,7 @@ class CmsManagementController extends Controller
             'contact_address_ur' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'footer_description_en' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'footer_description_ur' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'registration_login_enabled' => ['sometimes', 'required', 'boolean'],
             'logo' => ['nullable', 'image', 'max:5120'],
             'logo_white' => ['nullable', 'image', 'max:5120'],
         ]);

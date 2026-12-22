@@ -4,6 +4,7 @@ import {
     Power,
     Search,
     Trash2,
+    MapPin,
     X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../servicess/api';
 import { applyLocationFieldChange, extractApiErrors } from '../../utils/locationHelpers';
+import UserDistrictMapModal from '../../components/admin/UserDistrictMapModal';
 
 const emptyUserForm = {
     name: '',
@@ -34,8 +36,11 @@ const emptyUserForm = {
 };
 
 export default function UserManagement() {
-    const { user: currentUser, hasPermission, refreshUser } = useAuth();
+    const { user: currentUser, hasPermission, hasRole, refreshUser } = useAuth();
     const { toast } = useToast();
+    const [generatorEnabled, setGeneratorEnabled] = useState(false);
+    const [generatingPassword, setGeneratingPassword] = useState(false);
+    const [showGeneratedPassword, setShowGeneratedPassword] = useState(false);
 
     const [users, setUsers] = useState([]);
     const [meta, setMeta] = useState(null);
@@ -55,10 +60,12 @@ export default function UserManagement() {
 
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const [mapUser, setMapUser] = useState(null);
 
     const canCreate = hasPermission('users:create');
     const canUpdate = hasPermission('users:update');
     const canDelete = hasPermission('users:delete');
+    const isSuperAdmin = hasRole('super-admin');
 
     useEffect(() => {
         let active = true;
@@ -85,6 +92,7 @@ export default function UserManagement() {
                 },
             });
             setUsers(response.data.data || []);
+            setGeneratorEnabled(Boolean(response.data.password_generator));
             setMeta(response.data.meta || null);
         } catch (error) {
             toast.error(error.response?.data?.message || 'Failed to load users.');
@@ -101,7 +109,7 @@ export default function UserManagement() {
     }, [loadUsers]);
 
     const openCreateModal = () => {
-        const defaultUserRole = roleOptions.find((r) => r.name === 'user');
+        const defaultUserRole = roleOptions.find((r) => r.name === 'applicant' || r.name === 'user');
         setEditingUser(null);
         setForm({
             ...emptyUserForm,
@@ -366,6 +374,15 @@ export default function UserManagement() {
                                                 </td>
                                                 <td className="px-5 py-3.5">
                                                     <div className="flex items-center justify-end gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMapUser(row)}
+                                                            title="View user district map"
+                                                            aria-label={`View map for ${row.name}`}
+                                                            className="rounded-lg border border-slate-200 p-2 text-[#5046E5] transition hover:border-violet-300 hover:bg-violet-50"
+                                                        >
+                                                            <MapPin className="size-3.5" />
+                                                        </button>
                                                         {canUpdate && (
                                                             <>
                                                                 <button
@@ -482,12 +499,32 @@ export default function UserManagement() {
                                 <Field
                                     label={editingUser ? 'New password (leave blank to keep)' : 'Password'}
                                     name="password"
-                                    type="password"
+                                    type={showGeneratedPassword ? 'text' : 'password'}
                                     value={form.password}
                                     onChange={handleFormChange}
                                     errors={formErrors}
                                     required={!editingUser}
                                 />
+                                {generatorEnabled && (
+                                    <div className="flex gap-3 text-sm">
+                                        <button type="button" disabled={generatingPassword} className="font-semibold text-indigo-700"
+                                            onClick={async () => {
+                                                setGeneratingPassword(true);
+                                                try {
+                                                    const { data } = await api.post('/api/admin/users/generate-password');
+                                                    setForm(previous => ({ ...previous, password: data.password }));
+                                                    setShowGeneratedPassword(true);
+                                                } catch (error) {
+                                                    toast.error(error.response?.data?.message || 'Could not generate a password.');
+                                                } finally {
+                                                    setGeneratingPassword(false);
+                                                }
+                                            }}>
+                                            {generatingPassword ? 'Generating…' : 'Generate password'}
+                                        </button>
+                                        {showGeneratedPassword && <button type="button" onClick={() => setShowGeneratedPassword(false)}>Hide password</button>}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Role Assignment */}
@@ -510,6 +547,7 @@ export default function UserManagement() {
                                                 <input
                                                     type="checkbox"
                                                     checked={checked}
+                                                    disabled={!isSuperAdmin}
                                                     onChange={() => toggleRoleSelection(role.id)}
                                                     className="accent-teal-700"
                                                 />
@@ -518,6 +556,9 @@ export default function UserManagement() {
                                         );
                                     })}
                                 </div>
+                                {!isSuperAdmin && (
+                                    <p className="mt-1.5 text-xs text-slate-500">Only Super Admin can modify role assignments.</p>
+                                )}
                                 {formErrors.role_ids?.length > 0 && (
                                     <p className="mt-1.5 text-xs text-rose-700">{formErrors.role_ids[0]}</p>
                                 )}
@@ -601,6 +642,7 @@ export default function UserManagement() {
                 onConfirm={handleDeleteUser}
                 onCancel={() => setDeleteTarget(null)}
             />
+            <UserDistrictMapModal user={mapUser} onClose={() => setMapUser(null)} />
         </DashboardLayout>
     );
 }

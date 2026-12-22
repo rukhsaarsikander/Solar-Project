@@ -19,6 +19,10 @@ class EmailLogService
         ?string $subject = null,
         ?string $trackingUuid = null,
     ): ?EmailLog {
+        if (! \App\Models\SecuritySetting::policy()['email_logging']) {
+            return null;
+        }
+
         try {
             return EmailLog::query()->create([
                 'user_id' => $userId,
@@ -76,7 +80,7 @@ class EmailLogService
     /**
      * Mark an email log as successfully sent.
      */
-    public static function markSent(string $trackingUuid, ?string $subject = null): void
+    public static function markSent(string $trackingUuid, ?string $subject = null, mixed $providerResponse = null): void
     {
         try {
             $updates = [
@@ -89,6 +93,10 @@ class EmailLogService
 
             if ($subject !== null && $subject !== '') {
                 $updates['subject'] = self::truncateText($subject, 255);
+            }
+            if ($providerResponse !== null) {
+                $messageId = is_object($providerResponse) && method_exists($providerResponse, 'getMessageId') ? $providerResponse->getMessageId() : null;
+                $updates['provider_response'] = self::truncateText($messageId ? 'Transport accepted; message ID '.$messageId : 'Transport accepted ('.get_debug_type($providerResponse).')', 1000);
             }
 
             EmailLog::query()
@@ -133,6 +141,18 @@ class EmailLogService
         self::markAttemptFailed($trackingUuid, $reason, isTerminal: true);
     }
 
+    public static function markSkipped(string $trackingUuid, string $reason): void
+    {
+        try {
+            EmailLog::query()->where('tracking_uuid', $trackingUuid)->update([
+                'status' => EmailLog::STATUS_SKIPPED,
+                'failure_reason' => self::truncateText($reason, 1000),
+                'failed_at' => null,
+                'updated_at' => now(),
+            ]);
+        } catch (Throwable $e) { report($e); }
+    }
+
     /**
      * Record a non-queued email log entry directly (e.g., fallback MessageSent capture).
      */
@@ -143,6 +163,10 @@ class EmailLogService
         ?string $mailableClass = null,
         ?string $subject = null,
     ): ?EmailLog {
+        if (! \App\Models\SecuritySetting::policy()['email_logging']) {
+            return null;
+        }
+
         try {
             $now = now();
 

@@ -118,7 +118,7 @@ class AuthRbacTest extends TestCase
             ->assertJsonPath('verification_email_sent', false)
             ->assertJsonPath('user.email', 'alice@example.com')
             ->assertJsonPath('user.email_verified', false)
-            ->assertJsonPath('user.role_names.0', 'user')
+            ->assertJsonPath('user.role_names.0', 'applicant')
             ->assertJsonMissingPath('token');
 
         $alice = User::query()->where('email', 'alice@example.com')->firstOrFail();
@@ -234,7 +234,7 @@ class AuthRbacTest extends TestCase
 
         $adminToken = $loginRes->json('token');
         $adminId = $loginRes->json('user.id');
-        $userRole = Role::query()->where('name', 'user')->firstOrFail();
+        $userRole = Role::query()->where('name', 'applicant')->firstOrFail();
 
         // Metrics endpoint works
         $this->withToken($adminToken)
@@ -304,8 +304,8 @@ class AuthRbacTest extends TestCase
             'country' => 'Other',
         ]);
         $standardUser->forceFill(['email_verified_at' => now()])->save();
-        $userRole = Role::query()->where('name', 'user')->firstOrFail();
-        $standardUser->roles()->attach($userRole->id);
+        $userRole = Role::query()->where('name', 'applicant')->firstOrFail();
+        $standardUser->assignRole($userRole);
         $userToken = $standardUser->createToken('test-user')->plainTextToken;
 
         // System role cannot be deleted
@@ -313,8 +313,8 @@ class AuthRbacTest extends TestCase
             ->deleteJson("/api/admin/roles/{$userRole->id}")
             ->assertStatus(422);
 
-        // Create custom role
-        $roleRes = $this->withToken($adminToken)
+        // Creating a custom role is blocked because the five system roles are fixed
+        $this->withToken($adminToken)
             ->postJson('/api/admin/roles', [
                 'name' => 'recruiter',
                 'display_name' => 'Recruiter',
@@ -322,9 +322,8 @@ class AuthRbacTest extends TestCase
                 'permission_ids' => [
                     Permission::query()->where('name', 'users:read')->value('id'),
                 ],
-            ]);
-        $roleRes->assertCreated();
-        $customRoleId = $roleRes->json('role.id');
+            ])
+            ->assertStatus(422);
 
         // Create custom permission
         $permRes = $this->withToken($adminToken)
@@ -332,7 +331,7 @@ class AuthRbacTest extends TestCase
                 'name' => 'jobs:publish',
                 'display_name' => 'Publish Jobs',
                 'module' => 'jobs',
-                'role_ids' => [$customRoleId],
+                'role_ids' => [$userRole->id],
             ]);
         $permRes->assertCreated();
         $customPermId = $permRes->json('permission.id');
@@ -343,7 +342,7 @@ class AuthRbacTest extends TestCase
             ->getJson('/api/admin/users')
             ->assertForbidden();
 
-        // Dynamically assign users:read to standard user role
+        // Dynamically assign users:read to applicant role
         $usersReadPerm = Permission::query()->where('name', 'users:read')->firstOrFail();
         $this->app['auth']->forgetGuards();
         $this->withToken($adminToken)
@@ -362,10 +361,9 @@ class AuthRbacTest extends TestCase
             ->getJson('/api/admin/users')
             ->assertOk();
 
-        // Custom role & permission can be deleted cleanly
+        // Custom permission can be deleted cleanly
         $this->app['auth']->forgetGuards();
         $this->withToken($adminToken)->deleteJson("/api/admin/permissions/{$customPermId}")->assertOk();
-        $this->withToken($adminToken)->deleteJson("/api/admin/roles/{$customRoleId}")->assertOk();
     }
 
     public function test_forgot_and_reset_password_flow(): void
@@ -381,7 +379,7 @@ class AuthRbacTest extends TestCase
             'country' => 'Other',
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
-        $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
+        $user->assignRole('applicant');
 
         $forgotRes = $this->postJson('/api/forgot-password', array_merge([
             'email' => 'reset@example.com',

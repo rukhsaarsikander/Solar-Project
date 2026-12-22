@@ -11,6 +11,7 @@ use App\Services\EligibilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Models\Feeder;
 
 class SolarApplicationController extends Controller
 {
@@ -26,6 +27,8 @@ class SolarApplicationController extends Controller
             ->with([
                 'phase:id,name,name_ur,year,is_active',
                 'electricityConsumer:id,bill_reference_number,consumer_name,disco,district,sanctioned_load,monthly_units,bill_month',
+                'selectedFeeder.subDivision.division',
+                'feederVerifier:id,name',
             ])
             ->orderByDesc('id')
             ->get();
@@ -48,6 +51,8 @@ class SolarApplicationController extends Controller
         $application->load([
             'phase:id,name,name_ur,year,is_active',
             'electricityConsumer',
+            'selectedFeeder.subDivision.division',
+            'feederVerifier:id,name',
         ]);
 
         return response()->json([
@@ -58,6 +63,11 @@ class SolarApplicationController extends Controller
 
     public function store(StoreSolarApplicationRequest $request): JsonResponse
     {
+        $closingDate = \App\Models\SecuritySetting::policy()['registration_closing_date'];
+        if ($closingDate !== null && now(config('app.timezone'))->toDateString() > $closingDate) {
+            return response()->json(['message' => 'The registration deadline has passed. New applications are closed.'], 422);
+        }
+
         $validated = $request->validated();
         $user = $request->user();
 
@@ -111,6 +121,11 @@ class SolarApplicationController extends Controller
                     ],
                 ];
             }
+
+            $feeder=isset($validated['feeder_id'])?Feeder::with('subDivision.division')->whereKey($validated['feeder_id'])->where('is_active',true)->first():null;
+            if($feeder){$validHierarchy=$feeder->subDivision->is_active&&$feeder->subDivision->division->is_active&&$feeder->wapda_sub_division_id===$validated['wapda_sub_division_id']&&$feeder->subDivision->wapda_division_id===$validated['wapda_division_id'];if(!$validHierarchy)return ['status'=>422,'payload'=>['success'=>false,'message'=>'The selected distribution hierarchy is invalid or inactive.','errors'=>['feeder_id'=>['Select a valid active feeder.']]]];}
+            $feederStatus=!$feeder||$consumer->feeder_id===null?'Pending':($consumer->feeder_id===$feeder->id?'Verified':'Mismatch');
+            if($feederStatus==='Mismatch'||($feederStatus==='Pending'&&!config('solar.allow_pending_feeder_verification')))return ['status'=>422,'payload'=>['success'=>false,'message'=>$feederStatus==='Mismatch'?'The selected feeder does not match the consumer record.':'This feeder requires manual verification before submission.','feeder_verification_status'=>$feederStatus]];
 
             $consumerHasActiveOrApproved = SolarApplication::query()
                 ->where('electricity_consumer_id', $consumer->id)
@@ -175,6 +190,9 @@ class SolarApplicationController extends Controller
                 'user_id' => $user->id,
                 'phase_id' => $phase->id,
                 'electricity_consumer_id' => $consumer->id,
+                'selected_feeder_id'=>$feeder?->id,
+                'feeder_verification_status'=>$feederStatus,
+                'feeder_verified_at'=>$feederStatus==='Verified'?now():null,
                 'bill_reference_number' => $consumer->bill_reference_number,
                 'status' => SolarApplication::STATUS_IN_PROCESS,
                 'undertaking_accepted' => true,
@@ -197,6 +215,8 @@ class SolarApplicationController extends Controller
             $application->load([
                 'phase:id,name,name_ur,year,is_active',
                 'electricityConsumer',
+                'selectedFeeder.subDivision.division',
+                'feederVerifier:id,name',
             ]);
 
             return [

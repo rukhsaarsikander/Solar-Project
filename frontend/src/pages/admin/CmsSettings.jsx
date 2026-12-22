@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Save } from 'lucide-react';
 import api from '../../servicess/api';
 import DashboardLayout from '../../components/DashboardLayout';
+import { useAuth } from '../../context/AuthContext';
 import { fallbackSettings } from '../../content/solarCmsFallback';
 
 const fields = [
@@ -28,8 +29,11 @@ const fields = [
 const blankSettings = Object.fromEntries(fields.map(({ name }) => [name, '']));
 
 export default function CmsSettings() {
+    const { hasPermission } = useAuth();
+    const canManageSettings = hasPermission('cms:settings-manage') || hasPermission('cms:pages');
     const [settings, setSettings] = useState(null);
     const [form, setForm] = useState(blankSettings);
+    const [registrationLoginEnabled, setRegistrationLoginEnabled] = useState(true);
     const [files, setFiles] = useState({ logo: null, logo_white: null });
     const [previews, setPreviews] = useState({});
     const previewUrlsRef = useRef({});
@@ -48,6 +52,7 @@ export default function CmsSettings() {
                     const loaded = response.data.data || {};
                     setSettings(loaded);
                     setForm(Object.fromEntries(fields.map(({ name }) => [name, loaded[name] || ''])));
+                    setRegistrationLoginEnabled(loaded.registration_login_enabled !== false);
                 }
             } catch (requestError) {
                 if (isCurrent) {
@@ -92,6 +97,7 @@ export default function CmsSettings() {
             setSuccess('');
             const payload = new FormData();
             Object.entries(form).forEach(([name, value]) => payload.append(name, value));
+            payload.append('registration_login_enabled', registrationLoginEnabled ? '1' : '0');
             Object.entries(files).forEach(([name, file]) => {
                 if (file) payload.append(name, file);
             });
@@ -117,10 +123,34 @@ export default function CmsSettings() {
             <div className="space-y-6">
                 {success && <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">{success}</p>}
                 {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+                {!canManageSettings && (
+                    <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        You have view-only access to Website Settings.
+                    </p>
+                )}
                 {loading ? (
                     <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading website settings…</div>
                 ) : (
                     <form onSubmit={handleSubmit} className="space-y-6">
+                        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <h2 className="text-lg font-bold text-slate-800">Registration &amp; Login Control</h2>
+                                    <p className="mt-1 text-sm text-slate-500">Controls applicant registration, login, and active API sessions. Administrator access always remains available.</p>
+                                </div>
+                                <label className="inline-flex cursor-pointer items-center gap-3 font-semibold text-slate-700">
+                                    <span>{registrationLoginEnabled ? 'ON' : 'OFF'}</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={registrationLoginEnabled}
+                                        onChange={(event) => setRegistrationLoginEnabled(event.target.checked)}
+                                        className="peer sr-only"
+                                        aria-label="Enable applicant registration and login"
+                                    />
+                                    <span className="relative h-7 w-12 rounded-full bg-slate-300 transition peer-checked:bg-teal-700 after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+                                </label>
+                            </div>
+                        </section>
                         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                             <h2 className="text-lg font-bold text-slate-800">Branding and navigation</h2>
                             <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -182,11 +212,13 @@ export default function CmsSettings() {
                             </div>
                         </section>
 
-                        <div className="flex justify-end">
-                            <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
-                                <Save className="size-4" /> {saving ? 'Saving…' : 'Save settings'}
-                            </button>
-                        </div>
+                        {canManageSettings && (
+                            <div className="flex justify-end">
+                                <button type="submit" disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
+                                    <Save className="size-4" /> {saving ? 'Saving…' : 'Save settings'}
+                                </button>
+                            </div>
+                        )}
                     </form>
                 )}
             </div>

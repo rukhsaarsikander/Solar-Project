@@ -36,6 +36,7 @@ export const AUTH_COPY = {
             failure: 'Sign in failed. Please check your credentials.',
             verifiedBanner: 'Your email address has been verified. You can now sign in.',
             verifyAccountAction: 'Verify email / Resend link',
+            applicantLoginDisabled: 'Applicant login is currently unavailable. Administrators can still sign in below.',
         },
         register: {
             eyebrow: 'GET STARTED',
@@ -74,6 +75,7 @@ export const AUTH_COPY = {
             failure: 'Registration failed. Please try again.',
             selectCountry: 'Select a country',
             selectLocation: 'Select {field}',
+            registrationDisabled: 'Registration is currently closed. Please try again later.',
         },
         forgot: {
             eyebrow: 'ACCOUNT RECOVERY',
@@ -191,6 +193,7 @@ export const AUTH_COPY = {
             failure: 'سائن اِن نہیں ہو سکا۔ اپنی معلومات چیک کریں۔',
             verifiedBanner: 'آپ کے ای میل کی تصدیق ہو چکی ہے۔ اب آپ سائن اِن کر سکتے ہیں۔',
             verifyAccountAction: 'ای میل کی تصدیق / دوبارہ لنک بھیجیں',
+            applicantLoginDisabled: 'درخواست گزاروں کے لیے لاگ اِن فی الحال دستیاب نہیں ہے۔ منتظمین نیچے لاگ اِن کر سکتے ہیں۔',
         },
         register: {
             eyebrow: 'آغاز کریں',
@@ -229,6 +232,7 @@ export const AUTH_COPY = {
             failure: 'رجسٹریشن مکمل نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
             selectCountry: 'ملک منتخب کریں',
             selectLocation: '{field} منتخب کریں',
+            registrationDisabled: 'رجسٹریشن فی الحال بند ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔',
         },
         forgot: {
             eyebrow: 'اکاؤنٹ کی بحالی',
@@ -330,6 +334,9 @@ const URDU_FIELD_LABELS = {
 };
 
 const URDU_API_ERRORS = {
+    'Registration is currently closed. Please try again later.': 'رجسٹریشن فی الحال بند ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔',
+    'Applicant login is currently unavailable. Please try again later.': 'درخواست گزاروں کے لیے لاگ اِن فی الحال دستیاب نہیں ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔',
+    'Applicant access is currently unavailable. Please try again later.': 'درخواست گزاروں کی رسائی فی الحال دستیاب نہیں ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔',
     'CAPTCHA session key is missing. Please refresh the CAPTCHA.': 'کیپچا سیشن کی موجود نہیں۔ کیپچا تازہ کریں۔',
     'Please enter the CAPTCHA characters shown.': 'کیپچا تصویر میں دکھائے گئے حروف درج کریں۔',
     'CAPTCHA verification is required.': 'کیپچا کی تصدیق ضروری ہے۔',

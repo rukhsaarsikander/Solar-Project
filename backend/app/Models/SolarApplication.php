@@ -23,11 +23,17 @@ class SolarApplication extends Model
         self::STATUS_APPROVED,
         self::STATUS_REJECTED,
     ];
+    public const BALLOT_SELECTED = 'Selected';
+    public const BALLOT_WAITING = 'Waiting';
+    public const BALLOT_REJECTED = 'Rejected';
+    public const BALLOT_RESULTS = [self::BALLOT_SELECTED, self::BALLOT_WAITING, self::BALLOT_REJECTED];
 
     protected $fillable = [
         'user_id',
+        'application_reference', 'ballot_result', 'ballot_result_updated_at',
         'phase_id',
         'electricity_consumer_id',
+        'selected_feeder_id', 'feeder_verification_status', 'feeder_verified_at', 'feeder_verified_by', 'feeder_verification_remarks',
         'bill_reference_number',
         'status',
         'undertaking_accepted',
@@ -45,6 +51,8 @@ class SolarApplication extends Model
             'eligibility_summary' => 'array',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'feeder_verified_at' => 'datetime',
+            'ballot_result_updated_at' => 'datetime',
         ];
     }
 
@@ -66,5 +74,17 @@ class SolarApplication extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+    public function selectedFeeder(): BelongsTo { return $this->belongsTo(Feeder::class, 'selected_feeder_id'); }
+    public function feederVerifier(): BelongsTo { return $this->belongsTo(User::class, 'feeder_verified_by'); }
+
+    protected static function booted(): void
+    {
+        static::created(function (SolarApplication $application) {
+            if (! $application->application_reference) {
+                $year = $application->phase()->value('year') ?? now()->year;
+                $application->forceFill(['application_reference' => sprintf('SOL-%s-%03d', $year, $application->id)])->saveQuietly();
+            }
+        });
     }
 }

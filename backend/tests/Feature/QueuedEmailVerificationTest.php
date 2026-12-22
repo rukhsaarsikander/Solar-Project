@@ -138,7 +138,7 @@ class QueuedEmailVerificationTest extends TestCase
             'is_active' => true,
             'country' => 'Other',
         ]);
-        $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
+        $user->assignRole('applicant');
 
         $resendResponse = $this->postJson('/api/email/verification-notification', [
             'email' => 'resend.applicant@example.com',
@@ -192,7 +192,7 @@ class QueuedEmailVerificationTest extends TestCase
             'is_active' => true,
             'country' => 'Other',
         ]);
-        $user->roles()->attach(Role::query()->where('name', 'user')->value('id'));
+        $user->assignRole('applicant');
 
         $user->sendEmailVerificationNotification();
         $this->assertSame(1, DB::table('jobs')->count());

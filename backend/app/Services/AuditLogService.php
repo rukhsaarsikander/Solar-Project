@@ -23,6 +23,7 @@ class AuditLogService
 
     public const EXCLUDED_ATTRIBUTES = [
         'password',
+        'password_history',
         'password_confirmation',
         'current_password',
         'remember_token',
@@ -115,6 +116,8 @@ class AuditLogService
         ?array $newValues,
         ?string $description = null,
         ?User $explicitActor = null,
+        string $status = 'success',
+        ?array $metadata = null,
     ): ?AuditLog {
         if (self::$disabled) {
             return null;
@@ -129,6 +132,8 @@ class AuditLogService
             newValues: $newValues !== null ? self::sanitizeValues($newValues) : null,
             description: $description,
             explicitActor: $explicitActor,
+            status: $status,
+            metadata: $metadata,
         );
     }
 
@@ -163,8 +168,15 @@ class AuditLogService
         ?array $newValues,
         ?string $description,
         ?User $explicitActor,
+        string $status = 'success',
+        ?array $metadata = null,
     ): ?AuditLog {
         try {
+            $setting = $module === 'api_requests' ? 'api_logging' : 'audit_logging';
+            if (! \App\Models\SecuritySetting::policy()[$setting]) {
+                return null;
+            }
+
             $req = app()->bound('request') ? request() : null;
             $actor = $explicitActor ?? Auth::user() ?? $req?->user();
             $actorRole = null;
@@ -183,10 +195,13 @@ class AuditLogService
                 'subject_type' => $subjectType,
                 'subject_id' => $subjectId,
                 'description' => $description ? mb_substr(trim($description), 0, 500) : null,
+                'status' => in_array($status, ['success','failed'], true) ? $status : 'success',
                 'old_values' => empty($oldValues) ? null : $oldValues,
                 'new_values' => empty($newValues) ? null : $newValues,
-                'ip_address' => $req?->ip(),
-                'user_agent' => $req?->userAgent() ? mb_substr((string) $req->userAgent(), 0, 1000) : null,
+                'metadata' => empty($metadata) ? null : self::sanitizeValues($metadata),
+                'correlation_id' => $req?->attributes->get('correlation_id'),
+                'ip_address' => $module === 'api_requests' ? null : $req?->ip(),
+                'user_agent' => $module !== 'api_requests' && $req?->userAgent() ? mb_substr((string) $req->userAgent(), 0, 1000) : null,
                 'created_at' => now(),
             ]);
         } catch (Throwable $e) {

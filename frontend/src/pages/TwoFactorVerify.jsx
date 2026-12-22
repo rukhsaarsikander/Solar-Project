@@ -11,6 +11,7 @@ import api from '../servicess/api';
 import { extractApiErrors } from '../utils/locationHelpers';
 
 const STORAGE_KEY = 'pssp_2fa_challenge';
+const TRUST_DEVICE_COPY = { en: 'Trust this device for future sign-ins', ur: 'اس ڈیوائس کو آئندہ لاگ اِن کے لیے قابلِ اعتماد بنائیں' };
 
 export default function TwoFactorVerify() {
     const { language } = useLanguage();
@@ -50,6 +51,7 @@ export default function TwoFactorVerify() {
     const [code, setCode] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [trustDevice, setTrustDevice] = useState(false);
 
     useEffect(() => {
         if (!challengeState?.challengeToken) {
@@ -84,6 +86,7 @@ export default function TwoFactorVerify() {
                 challenge_token: challengeState.challengeToken,
                 code: code.trim(),
                 use_recovery_code: useRecoveryCode,
+                trust_device: trustDevice,
             });
             finishLogin(response.data);
         } catch (error) {
@@ -204,6 +207,11 @@ export default function TwoFactorVerify() {
                         <ShieldCheck className="size-4" />
                         <span>{submitting ? t.submitting : t.submit}</span>
                     </button>
+
+                    <label className="flex items-start gap-2 text-sm text-slate-700">
+                        <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)} className="mt-1" />
+                        <span>{TRUST_DEVICE_COPY[language]}</span>
+                    </label>
 
                     <div className="flex items-center justify-between pt-1 text-xs">
                         <button

@@ -32,7 +32,7 @@ export default function HeroSection({ content, language }) {
                             {content.content}
                         </p>
 
-                        <p className="mt-10 text-[20px] font-normal leading-snug text-[#F00000] sm:mt-14 sm:text-[24px] lg:text-[25px]">
+                        <p className="mt-10 text-[20px] font-normal leading-snug text-[#00f06c] sm:mt-14 sm:text-[24px] lg:text-[25px]">
                             {data.registration_notice}
                         </p>
                     </div>

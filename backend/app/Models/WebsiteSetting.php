@@ -30,7 +30,20 @@ class WebsiteSetting extends Model
         'footer_description_ur',
         'logo_path',
         'logo_white_path',
+        'registration_login_enabled',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'registration_login_enabled' => 'boolean',
+        ];
+    }
+
+    public static function registrationLoginEnabled(): bool
+    {
+        return (bool) (static::query()->value('registration_login_enabled') ?? true);
+    }
 
     public function getLogoUrlAttribute(): ?string
     {

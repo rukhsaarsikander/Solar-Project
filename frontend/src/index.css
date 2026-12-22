@@ -1,5 +1,58 @@
 @import "tailwindcss";
 
+
+
+@layer theme {
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --solar-canvas: #0f172a;
+    --solar-surface: #172235;
+    --solar-text: #e2e8f0;
+    --solar-accent: #b7afff;
+    --color-slate-50: #1b2940;
+    --color-slate-100: #233149;
+    --color-slate-200: #33435a;
+    --color-slate-300: #52637c;
+    --color-slate-400: #9aabc2;
+    --color-slate-500: #aabbd1;
+    --color-slate-600: #bdcbe0;
+    --color-slate-700: #cdd8e8;
+    --color-slate-800: #e2e8f0;
+    --color-indigo-50: #24264b;
+    --color-indigo-100: #2d315b;
+    --color-indigo-200: #454d80;
+    --color-indigo-800: #c7ccff;
+    --color-indigo-900: #d5d9ff;
+    --color-indigo-950: #e8eaff;
+    --color-violet-50: #262449;
+    --color-violet-100: #352e5d;
+    --color-violet-200: #4d4479;
+    --color-amber-50: #33291b;
+    --color-amber-100: #413321;
+    --color-amber-200: #684b28;
+    --color-amber-700: #ffce85;
+    --color-amber-800: #ffdb9d;
+    --color-amber-900: #ffe4b8;
+    --color-emerald-50: #15332e;
+    --color-emerald-100: #1d4239;
+    --color-emerald-200: #335c4e;
+    --color-emerald-800: #9ee6c8;
+    --color-emerald-900: #b9f2da;
+    --color-rose-50: #39232f;
+    --color-rose-100: #4b2d3a;
+    --color-rose-200: #694152;
+    --color-rose-800: #ffb9c6;
+    --color-rose-900: #ffccd6;
+    --color-green-50: #183429;
+    --color-green-100: #204333;
+    --color-green-200: #355d4a;
+    --color-green-700: #9ce6b5;
+    --color-red-50: #3c232d;
+    --color-red-200: #694152;
+    --color-red-700: #ffb9c6;
+  }
+}
+
 @layer base {
   :root {
     font-family: Inter, "Segoe UI", Arial, sans-serif;
@@ -14,13 +67,133 @@
     scroll-behavior: smooth;
   }
 
-  html[lang="ur"] body {
+  html[lang^="ur"] body {
     font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic", "Segoe UI", Arial, sans-serif;
+    line-height: 2;
+    text-align: start;
+    letter-spacing: normal;
+  }
+
+  html[lang="en"] body {
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    line-height: 1.5;
+    text-align: start;
   }
 
   body {
     min-width: 320px;
     min-height: 100vh;
     margin: 0;
+  }
+}
+
+/* Language-aware typography and bidirectional layout. */
+@layer base {
+  html[dir="rtl"] :is(h1, h2, h3, h4, h5, h6, p, label, legend, li, dt, dd, th, td) {
+    text-align: start;
+  }
+
+  html[lang^="ur"] :is(button, input, textarea, select, option) {
+    font-family: inherit;
+    line-height: 1.8;
+  }
+
+  html[lang^="ur"] :is(h1, h2, h3) {
+    line-height: 1.75;
+  }
+
+  html[lang^="ur"] :is(p, li, label, th, td) {
+    line-height: 1.9;
+  }
+
+  /* User-entered content may begin with Urdu or Latin characters. */
+  :is(input:not([type="email"]):not([type="url"]):not([type="tel"]), textarea, [data-bidi="auto"]) {
+    unicode-bidi: plaintext;
+  }
+
+  /* Machine-readable values remain stable inside an RTL page. */
+  :is([dir="ltr"], input[type="email"], input[type="url"], input[type="tel"], input[type="number"], .font-mono) {
+    direction: ltr;
+    text-align: left;
+    unicode-bidi: isolate;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+  }
+
+  html[dir="rtl"] :is(table, thead, tbody, tfoot, tr) {
+    direction: rtl;
+  }
+
+  html[dir="rtl"] :is(.text-left) { text-align: right; }
+  html[dir="rtl"] :is(.text-right) { text-align: left; }
+}
+
+@layer utilities {
+  /* Compatibility for older physical-spacing utilities still used by forms. */
+  html[dir="rtl"] .pl-10 { padding-left: 1rem; padding-right: 2.5rem; }
+  html[dir="rtl"] .pl-9 { padding-left: 0.75rem; padding-right: 2.25rem; }
+  html[dir="rtl"] .pl-8\! { padding-left: 0.75rem !important; padding-right: 2rem !important; }
+  html[dir="rtl"] .pr-3\.5 { padding-right: 0.875rem; padding-left: 0.875rem; }
+  html[dir="rtl"] .pr-4 { padding-right: 1rem; padding-left: 1rem; }
+  html[dir="rtl"] .left-2\.5 { left: auto; right: 0.625rem; }
+  html[dir="rtl"] .left-3 { left: auto; right: 0.75rem; }
+  html[dir="rtl"] .mr-3 { margin-right: 0; margin-left: 0.75rem; }
+  html[dir="rtl"] .border-l-2 { border-left-width: 0; border-right-width: 2px; }
+  html[dir="rtl"] .pl-3 { padding-left: 0; padding-right: 0.75rem; }
+}
+
+/* Theme the shared portal surfaces while keeping white text on brand buttons. */
+@layer utilities {
+  :where(html[data-theme="dark"]) body {
+    background-color: var(--solar-canvas);
+    color: var(--solar-text);
+  }
+
+  :where(html[data-theme="dark"]) :is(.bg-white, .bg-white\/90, .bg-white\/95, .bg-white\/80, .bg-\[\#EEECF9\]) {
+    background-color: var(--solar-surface);
+  }
+
+  :where(html[data-theme="dark"]) :is(.bg-\[\#F7F8FC\], .bg-\[\#F4F3FE\]) {
+    background-color: var(--solar-canvas);
+  }
+
+  :where(html[data-theme="dark"]) :is(.bg-\[\#E8E6FF\], .bg-\[\#FFF7D6\]) {
+    background-color: var(--color-indigo-100);
+  }
+
+  :where(html[data-theme="dark"]) .from-\[\#F4F3FE\] {
+    --tw-gradient-from: var(--solar-canvas);
+  }
+
+  :where(html[data-theme="dark"]) .to-white {
+    --tw-gradient-to: var(--solar-surface);
+  }
+
+  :where(html[data-theme="dark"]) :is(.text-\[\#222934\], .text-\[\#1E293B\], .text-\[\#334155\], .text-black) {
+    color: var(--solar-text);
+  }
+
+  :where(html[data-theme="dark"]) :is(.text-\[\#5E6773\], .text-\[\#475569\], .text-\[\#624B00\]) {
+    color: var(--color-slate-600);
+  }
+
+  :where(html[data-theme="dark"]) :is(.text-\[\#5046E5\], .text-\[\#4338CA\], .text-\[\#554AE2\], .text-indigo-700),
+  :where(html[data-theme="dark"]) .hover\:text-\[\#5046E5\]:hover {
+    color: var(--solar-accent);
+  }
+
+  :where(html[data-theme="dark"]) :is(.text-rose-500, .text-rose-600, .text-rose-700, .text-red-600, .text-\[\#EE0000\], .text-\[\#F00000\]) {
+    color: #fda4af;
+  }
+
+  :where(html[data-theme="dark"]) :is(.text-emerald-600, .text-emerald-700, .text-\[\#16A34A\]) {
+    color: #6ee7b7;
+  }
+
+  :where(html[data-theme="dark"]) :is(.border, .border-\[\#ECEBFC\]) {
+    border-color: var(--color-slate-200);
+  }
+
+  :where(html[data-theme="dark"]) :is(.hover\:bg-white:hover, .theme-switcher:hover) {
+    background-color: var(--color-slate-100);
   }
 }

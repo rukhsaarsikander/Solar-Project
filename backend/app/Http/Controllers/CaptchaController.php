@@ -12,7 +12,7 @@ class CaptchaController extends Controller
      */
     public function show(Captcha $captcha): JsonResponse
     {
-        $challenge = $captcha->create('default', true);
+        $challenge = $captcha->create(\App\Models\SecuritySetting::policy()['captcha_type'], true);
 
         return response()
             ->json([
