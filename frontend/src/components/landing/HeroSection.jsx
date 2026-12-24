@@ -1,5 +1,8 @@
-export default function HeroSection({ content, language }) {
+export default function HeroSection({ content, language, registrationOpen }) {
     const data = content.data;
+    const registrationNotice = language === 'ur'
+        ? (registrationOpen ? 'رجسٹریشن اب کھلی ہے۔' : 'رجسٹریشن اب بند ہے۔')
+        : (registrationOpen ? 'Registrations are now open.' : 'Registrations are now closed.');
 
     return (
         <section className="relative overflow-x-clip bg-white">
@@ -32,9 +35,11 @@ export default function HeroSection({ content, language }) {
                             {content.content}
                         </p>
 
-                        <p className="mt-10 text-[20px] font-normal leading-snug text-[#00f06c] sm:mt-14 sm:text-[24px] lg:text-[25px]">
-                            {data.registration_notice}
-                        </p>
+                        {typeof registrationOpen === 'boolean' && (
+                            <p className={`mt-10 text-[20px] font-normal leading-snug sm:mt-14 sm:text-[24px] lg:text-[25px] ${registrationOpen ? 'text-green-700' : 'text-red-700'}`}>
+                                {registrationNotice}
+                            </p>
+                        )}
                     </div>
 
                     <div className="relative z-10 flex justify-center md:col-span-5 md:justify-end">

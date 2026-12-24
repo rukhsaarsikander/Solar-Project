@@ -88,10 +88,14 @@ class PublicCmsPageController extends Controller
     public function settings(): JsonResponse
     {
         $settings = WebsiteSetting::query()->first();
+        $closingDate = \App\Models\SecuritySetting::policy()['registration_closing_date'];
+        $registrationOpen = ($settings?->registration_login_enabled ?? true)
+            && ($closingDate === null || now(config('app.timezone'))->toDateString() <= $closingDate);
 
         return response()->json([
             'success' => true,
             'data' => $settings,
+            'registration_open' => $registrationOpen,
         ]);
     }
 

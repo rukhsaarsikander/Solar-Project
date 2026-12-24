@@ -16,14 +16,15 @@ class SpatieRoleAccessTest extends TestCase
         RbacBootstrapService::seed();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
-    public function test_exactly_five_spatie_roles_have_expected_boundaries():void
+    public function test_system_spatie_roles_have_expected_boundaries():void
     {
-        $this->assertSame(['admin','applicant','application-manager','cms-manager','super-admin'],Role::orderBy('name')->pluck('name')->all());
+        $this->assertSame(['admin','applicant','application-manager','cms-manager','district-manager','super-admin'],Role::orderBy('name')->pluck('name')->all());
         $super=$this->userWithRole('super-admin','03001000001');
         $admin=$this->userWithRole('admin','03001000002');
         $applicant=$this->userWithRole('applicant','03001000003');
         $manager=$this->userWithRole('application-manager','03001000004');
         $cms=$this->userWithRole('cms-manager','03001000005');
+        $dco=$this->userWithRole('district-manager','03001000006');
 
         $this->assertTrue($super->can('roles:manage'));
         $this->assertTrue($admin->hasRole('admin'));
@@ -36,6 +37,9 @@ class SpatieRoleAccessTest extends TestCase
         $this->assertFalse($manager->can('users:delete'));
         $this->assertTrue($cms->can('cms:settings-manage'));
         $this->assertFalse($cms->can('applications:read'));
+        $this->assertTrue($dco->can('installation:manage'));
+        $this->assertFalse($dco->can('installation:allocate'));
+        $this->assertFalse($dco->can('users:read'));
     }
     public function test_backend_routes_enforce_each_role_and_protect_super_admin():void
     {

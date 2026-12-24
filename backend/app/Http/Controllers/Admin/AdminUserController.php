@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\DistrictManagerAssignment;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Support\LocationValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -107,6 +109,7 @@ class AdminUserController extends Controller
         $user = User::query()->create($validated);
         $user->forceFill(['email_verified_at' => now()])->save();
         $user->syncRoles($roleIds);
+        $this->syncDistrictManagerAssignment($user, $request->user());
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $normalizedRoleIds = array_values(array_map('intval', $roleIds));
@@ -204,6 +207,7 @@ class AdminUserController extends Controller
 
         \App\Services\PasswordHistory::update($user, $validated);
         $user->syncRoles($roleIds);
+        $this->syncDistrictManagerAssignment($user, $request->user());
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         if ($oldRoleIds !== $newRoleIds) {
@@ -312,5 +316,60 @@ class AdminUserController extends Controller
             'success' => true,
             'message' => 'User deleted successfully.',
         ]);
+    }
+
+    /** Keep the audited district assignment aligned with User Management. */
+    private function syncDistrictManagerAssignment(User $user, User $actor): void
+    {
+        $current = DistrictManagerAssignment::query()
+            ->where('manager_id', $user->id)
+            ->where('is_active', true)
+            ->first();
+
+        if (! $user->hasRole('district-manager') || ! $user->district_id) {
+            if ($current) {
+                $current->update(['is_active' => false, 'ended_at' => now()]);
+            }
+            return;
+        }
+
+        if ($current && (int) $current->district_id === (int) $user->district_id) {
+            return;
+        }
+
+        DB::transaction(function () use ($user, $actor, $current) {
+            if ($current) {
+                $current->update(['is_active' => false, 'ended_at' => now()]);
+            }
+
+            DistrictManagerAssignment::query()
+                ->where('district_id', $user->district_id)
+                ->where('is_active', true)
+                ->get()
+                ->each(fn (DistrictManagerAssignment $assignment) => $assignment->update([
+                    'is_active' => false,
+                    'ended_at' => now(),
+                ]));
+
+            $assignment = DistrictManagerAssignment::create([
+                'district_id' => $user->district_id,
+                'manager_id' => $user->id,
+                'assigned_by' => $actor->id,
+                'assigned_at' => now(),
+                'is_active' => true,
+                'remarks' => 'Synchronized from User Management.',
+            ]);
+
+            AuditLogService::recordCustom(
+                action: 'manager_assigned',
+                module: 'installations',
+                subject: $assignment,
+                subjectId: $assignment->id,
+                oldValues: $current?->toArray(),
+                newValues: $assignment->toArray(),
+                description: "{$user->name} assigned as DCO through User Management.",
+                explicitActor: $actor,
+            );
+        });
     }
 }

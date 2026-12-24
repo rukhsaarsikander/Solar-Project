@@ -41,7 +41,7 @@ return new class extends Migration
 
         if (! Schema::hasTable('tbl_district')) {
             Schema::create('tbl_district', function (Blueprint $table) {
-                $table->increments('Id');
+                $table->integer('Id', autoIncrement: true);
                 $table->string('district_name')->nullable(false);
                 $table->string('urdu_name')->nullable();
                 $table->string('district_code', 10)->nullable();

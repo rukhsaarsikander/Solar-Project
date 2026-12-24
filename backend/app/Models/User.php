@@ -100,6 +100,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsTo(Tehsil::class, 'tehsil_id', 'id');
     }
 
+    public function districtManagerAssignments(): HasMany
+    {
+        return $this->hasMany(DistrictManagerAssignment::class, 'manager_id');
+    }
+
     public function hasPermission(string $permissionName): bool
     {
         return $this->checkPermissionTo($permissionName, 'web');

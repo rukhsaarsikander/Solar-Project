@@ -13,6 +13,9 @@ use App\Models\SchemePhase;
 use App\Models\SolarApplication;
 use App\Models\User;
 use App\Models\WebsiteSetting;
+use App\Models\DistrictSeatAllocation;
+use App\Models\DistrictManagerAssignment;
+use App\Models\SolarInstallation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
@@ -50,6 +53,9 @@ class AuditLogService
         WebsiteSetting::class => 'website_settings',
         Role::class => 'roles',
         Permission::class => 'permissions',
+        DistrictSeatAllocation::class => 'installations',
+        DistrictManagerAssignment::class => 'installations',
+        SolarInstallation::class => 'installations',
     ];
 
     public static function withoutAuditing(callable $callback): mixed

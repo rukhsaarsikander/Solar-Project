@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateApplicationStatusRequest;
 use App\Models\ActivityLog;
 use App\Models\SolarApplication;
+use App\Models\DistrictManagerAssignment;
 use App\Services\EligibilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class AdminApplicationController extends Controller
         $query = SolarApplication::query()
             ->with([
                 'user:id,name,email,phone,current_address',
+                'district:Id,district_name,urdu_name',
                 'phase:id,name,name_ur,year,is_active',
                 'electricityConsumer',
                 'selectedFeeder.subDivision.division',
@@ -36,9 +38,12 @@ class AdminApplicationController extends Controller
             ])
             ->orderByDesc('id');
 
+        $this->scopeToAssignedDistrict($request, $query);
+
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('bill_reference_number', 'like', "%{$search}%")
+                $q->where('application_reference', 'like', "%{$search}%")
+                    ->orWhere('bill_reference_number', 'like', "%{$search}%")
                     ->orWhereHas('electricityConsumer', function ($cq) use ($search) {
                         $cq->where('consumer_name', 'like', "%{$search}%")
                             ->orWhere('cnic', 'like', "%{$search}%")
@@ -77,8 +82,10 @@ class AdminApplicationController extends Controller
 
     public function show(SolarApplication $application): JsonResponse
     {
+        $this->authorizeDistrict(request(), $application);
         $application->load([
             'user:id,name,email,phone,country,current_address,permanent_address',
+            'district:Id,district_name,urdu_name',
             'phase:id,name,name_ur,year,is_active',
             'electricityConsumer',
             'selectedFeeder.subDivision.division',
@@ -100,6 +107,7 @@ class AdminApplicationController extends Controller
 
     public function updateStatus(UpdateApplicationStatusRequest $request, SolarApplication $application): JsonResponse
     {
+        $this->authorizeDistrict($request, $application);
         $validated = $request->validated();
 
         $application->forceFill([
@@ -122,6 +130,7 @@ class AdminApplicationController extends Controller
 
         $application->load([
             'user:id,name,email,phone,current_address',
+            'district:Id,district_name,urdu_name',
             'phase:id,name,name_ur,year,is_active',
             'electricityConsumer',
             'selectedFeeder.subDivision.division',
@@ -134,5 +143,33 @@ class AdminApplicationController extends Controller
             'message' => "Application #{$application->id} updated to {$application->status}.",
             'data' => $application,
         ]);
+    }
+
+    private function scopeToAssignedDistrict(Request $request, $query): void
+    {
+        if (! $request->user()->hasRole('district-manager')) {
+            return;
+        }
+
+        $districtId = DistrictManagerAssignment::query()
+            ->where('manager_id', $request->user()->id)
+            ->where('is_active', true)
+            ->value('district_id');
+        abort_unless($districtId, 403, 'No active district assignment exists for this DCO.');
+        $query->where('district_id', $districtId);
+    }
+
+    private function authorizeDistrict(Request $request, SolarApplication $application): void
+    {
+        if (! $request->user()->hasRole('district-manager')) {
+            return;
+        }
+
+        $districtId = DistrictManagerAssignment::query()
+            ->where('manager_id', $request->user()->id)
+            ->where('is_active', true)
+            ->value('district_id');
+        abort_unless($districtId, 403, 'No active district assignment exists for this DCO.');
+        abort_unless((int) $application->district_id === (int) $districtId, 403, 'You may only access applications from your assigned district.');
     }
 }

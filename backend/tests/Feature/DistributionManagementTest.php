@@ -13,6 +13,7 @@ use App\Models\WapdaSubDivision;
 use App\Services\RbacBootstrapService;
 use Database\Seeders\SampleWapdaDistributionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DistributionManagementTest extends TestCase
@@ -27,7 +28,10 @@ class DistributionManagementTest extends TestCase
         parent::setUp();
         RbacBootstrapService::seed(syncRoleDefaults: true);
         $this->admin = User::where('email', 'admin@jobportal.local')->firstOrFail();
-        $this->applicant = User::create(['name'=>'Applicant','email'=>'distribution@example.com','phone'=>'03001234567','password'=>'Password123!','is_active'=>true,'country'=>'Other']);
+        $provinceId = DB::table('tbl_province')->insertGetId(['name'=>'Punjab','status'=>'Y']);
+        $divisionId = DB::table('tbl_division')->insertGetId(['name'=>'Applicant Fixture Division','province_id'=>$provinceId,'created_at'=>time(),'status'=>'Y']);
+        $districtId = DB::table('tbl_district')->insertGetId(['district_name'=>'Lahore','district_code'=>'LHR','province_id'=>$provinceId,'division_id'=>$divisionId,'active'=>'Y']);
+        $this->applicant = User::create(['name'=>'Applicant','email'=>'distribution@example.com','phone'=>'03001234567','password'=>'Password123!','is_active'=>true,'country'=>'Other','district_id'=>$districtId]);
         $this->applicant->forceFill(['email_verified_at'=>now()])->save();
         $this->applicant->assignRole('applicant');
     }

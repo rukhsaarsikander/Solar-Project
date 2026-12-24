@@ -101,6 +101,7 @@ export default function DashboardLayout({ title, subtitle, children }) {
             ...((hasPermission('consumers:read') || hasPermission('consumers:manage')) ? [{ label: extended.electricityConsumers, to: '/admin/electricity-consumers', icon: Zap }] : []),
             ...((hasPermission('feeder-verification:read') || hasPermission('feeder-verification:review')) ? [{ label: extended.feederVerifications, to: '/admin/feeder-verifications', icon: ShieldCheck }] : []),
             ...((hasPermission('ballot:read') || hasPermission('ballot:manage')) ? [{ label: extended.ballotManagement, to: '/admin/ballots', icon: ClipboardCheck }] : []),
+            ...((hasPermission('installation:read') || hasPermission('installation:manage')) ? [{ label: 'Solar Installations', to: '/admin/installations', icon: SunMedium }] : []),
             ...(hasPermission('reports:read') ? [{ label: extended.reportsAnalytics, to: '/admin/reports', icon: ScrollText }] : []),
             ...(hasPermission('security:manage') ? [{ label: extended.securitySettings, to: '/admin/security-settings', icon: ShieldCheck }] : []),
             ...((hasPermission('cms:read') || hasPermission('cms:pages')) ? [

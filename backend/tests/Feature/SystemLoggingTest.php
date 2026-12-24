@@ -26,11 +26,15 @@ use Tests\TestCase;
 class SystemLoggingTest extends TestCase
 {
     use RefreshDatabase;
+    private int $districtId;
 
     protected function setUp(): void
     {
         parent::setUp();
         RbacBootstrapService::seed(syncRoleDefaults: true);
+        $provinceId = DB::table('tbl_province')->insertGetId(['name'=>'Punjab','status'=>'Y']);
+        $divisionId = DB::table('tbl_division')->insertGetId(['name'=>'Test Division','province_id'=>$provinceId,'created_at'=>time(),'status'=>'Y']);
+        $this->districtId = DB::table('tbl_district')->insertGetId(['district_name'=>'Lahore','district_code'=>'LHR','province_id'=>$provinceId,'division_id'=>$divisionId,'active'=>'Y']);
         Mail::mailer('array')->getSymfonyTransport()->flush();
     }
 
@@ -54,6 +58,7 @@ class SystemLoggingTest extends TestCase
             'password' => 'Password123!',
             'is_active' => true,
             'country' => 'Other',
+            'district_id' => $this->districtId,
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
         $user->assignRole('applicant');

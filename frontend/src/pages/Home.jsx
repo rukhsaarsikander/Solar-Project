@@ -26,6 +26,7 @@ export default function Home() {
     const [faqs, setFaqs] = useState(fallbackFaqs);
     const [announcements, setAnnouncements] = useState([]);
     const [settings, setSettings] = useState(fallbackSettings);
+    const [registrationOpen, setRegistrationOpen] = useState(null);
     const [loading, setLoading] = useState(true);
     const [hasLoadError, setHasLoadError] = useState(false);
 
@@ -41,6 +42,9 @@ export default function Home() {
             if (!isCurrent) return;
 
             const [home, faqResult, announcementResult, settingsResult] = results;
+            if (settingsResult.status === 'fulfilled') {
+                setRegistrationOpen(settingsResult.value.data.registration_open ?? null);
+            }
             setSections(home.status === 'fulfilled' ? home.value.data.data.sections || [] : []);
             setFaqs(faqResult.status === 'fulfilled' && faqResult.value.data.data.length
                 ? faqResult.value.data.data
@@ -120,7 +124,7 @@ export default function Home() {
                 </p>
             )}
             <main>
-                <HeroSection content={content.hero} language={language} />
+                <HeroSection content={content.hero} language={language} registrationOpen={registrationOpen} />
                 <AboutSection content={content.about} language={language} />
                 <ConsumersSection content={content.consumers} language={language} />
                 <WebPortalSection content={content.portal} language={language} />

@@ -98,7 +98,8 @@ export function AuthProvider({ children }) {
     const isAdmin = Boolean(
         user?.is_admin ||
             user?.role_names?.includes('admin') ||
-            user?.permissions?.includes('admin:dashboard')
+            user?.permissions?.includes('admin:dashboard') ||
+            user?.role_names?.includes('district-manager')
     );
 
     return (

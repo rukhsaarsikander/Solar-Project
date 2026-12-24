@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class District extends Model
 {
@@ -39,6 +40,10 @@ class District extends Model
     {
         return $this->hasMany(User::class, 'district_id', 'Id');
     }
+
+    public function seatAllocation(): HasOne { return $this->hasOne(DistrictSeatAllocation::class, 'district_id', 'Id'); }
+    public function managerAssignments(): HasMany { return $this->hasMany(DistrictManagerAssignment::class, 'district_id', 'Id'); }
+    public function activeManagerAssignment(): HasOne { return $this->hasOne(DistrictManagerAssignment::class, 'district_id', 'Id')->where('is_active', true)->latestOfMany(); }
 
     /**
      * Extract and validate a GeoJSON geometry array from the stored geojson column.

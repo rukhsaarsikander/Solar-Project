@@ -135,7 +135,7 @@ export default function ApplicationManagement() {
 
     return (
         <DashboardLayout title={text.title} subtitle={text.subtitle}>
-            <div className="mx-auto max-w-6xl space-y-6">
+            <div className="mx-auto max-w-7xl space-y-6">
                 <section className="flex flex-col gap-3 rounded-[20px] border border-slate-100 bg-white p-5 shadow-[0_14px_44px_rgba(15,23,42,0.05)] md:flex-row md:items-center">
                     <div className="relative flex-1">
                         <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -146,7 +146,7 @@ export default function ApplicationManagement() {
                                 setSearch(e.target.value);
                                 setPage(1);
                             }}
-                            placeholder={text.searchPlaceholder}
+                            placeholder={language === 'ur' ? 'درخواست نمبر، بل ریفرنس، نام یا شناختی کارڈ تلاش کریں' : 'Search application no., bill reference, applicant or CNIC'}
                             className="h-11 w-full rounded-xl border border-slate-200 bg-white ps-10 pe-4 text-sm text-slate-800 outline-none transition focus:border-[#5046E5] focus:ring-4 focus:ring-[#5046E5]/10"
                         />
                     </div>
@@ -184,6 +184,10 @@ export default function ApplicationManagement() {
                 </section>
 
                 <section className="overflow-hidden rounded-[20px] border border-slate-100 bg-white shadow-[0_14px_44px_rgba(15,23,42,0.05)]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                        <div><h2 className="font-bold text-slate-800">{language === 'ur' ? 'سولر درخواستیں' : 'Solar applications'}</h2><p className="mt-0.5 text-xs text-slate-500">{language === 'ur' ? 'درخواست نمبر، اہلیت اور بیلٹ کی صورتحال کا جائزہ لیں' : 'Review application numbers, eligibility and ballot status'}</p></div>
+                        <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-[#5046E5]">{meta?.total ?? applications.length} {language === 'ur' ? 'درخواستیں' : 'applications'}</span>
+                    </div>
                     {loading ? (
                         <div className="p-10 text-center text-sm text-slate-500">{text.loading}</div>
                     ) : applications.length === 0 ? (
@@ -191,10 +195,10 @@ export default function ApplicationManagement() {
                     ) : (
                         <>
                             <div className="overflow-x-auto">
-                                <table className="w-full text-start text-sm">
+                                <table className="min-w-[1180px] w-full text-start text-sm">
                                     <thead>
                                         <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                            <th className="px-5 py-3.5 text-start">{text.colId}</th>
+                                            <th className="px-5 py-3.5 text-start">{language === 'ur' ? 'درخواست نمبر' : 'Application No.'}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colBillRef}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colApplicant}</th>
                                             <th className="px-5 py-3.5 text-start">{text.colConsumer}</th>
@@ -208,8 +212,8 @@ export default function ApplicationManagement() {
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         {applications.map((app) => (
-                                            <tr key={app.id} className="hover:bg-slate-50/60">
-                                                <td className="px-5 py-3.5 font-bold text-slate-800">#{app.id}</td>
+                                            <tr key={app.id} className="transition hover:bg-violet-50/30">
+                                                <td className="px-5 py-3.5"><span className="inline-flex whitespace-nowrap rounded-lg bg-violet-50 px-2.5 py-1.5 font-mono text-xs font-bold text-[#5046E5] ring-1 ring-violet-100">{app.application_reference || 'Pending reference'}</span></td>
                                                 <td className="px-5 py-3.5 font-mono text-xs font-semibold text-slate-700" dir="ltr">
                                                     {app.bill_reference_number}
                                                 </td>
@@ -277,7 +281,7 @@ export default function ApplicationManagement() {
                                 </div>
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-800">
-                                        {dashboardText(text.modalTitle, { id: selectedApp.id })}
+                                        {language === 'ur' ? `درخواست ${selectedApp.application_reference || ''}` : `Application ${selectedApp.application_reference || ''}`}
                                     </h2>
                                     <p className="text-xs text-slate-500">
                                         {formatPhaseName(selectedApp.phase)} ·{' '}

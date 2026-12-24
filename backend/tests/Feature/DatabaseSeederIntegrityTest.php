@@ -34,7 +34,7 @@ class DatabaseSeederIntegrityTest extends TestCase
             $firstCounts['districts'],
             $firstCounts['tehsils'],
         ]));
-        $this->assertSame(5, $firstCounts['roles']);
+        $this->assertSame(6, $firstCounts['roles']);
         $this->assertGreaterThanOrEqual(15, $firstCounts['permissions']);
         $this->assertSame(1, $firstCounts['admins']);
         $this->assertSame(1, $firstCounts['home_pages']);

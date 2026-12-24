@@ -84,7 +84,8 @@ export default function Login() {
                     data.user.is_admin ||
                     data.user.role_names?.includes('admin') ||
                     data.user.permissions?.includes('admin:dashboard');
-                navigate(isAdmin ? '/admin' : '/dashboard', { replace: true });
+                const isDistrictManager = data.user.role_names?.includes('district-manager');
+                navigate(isDistrictManager ? '/admin/installations' : isAdmin ? '/admin' : '/dashboard', { replace: true });
             }
         } catch (error) {
             const code = error.response?.data?.code;

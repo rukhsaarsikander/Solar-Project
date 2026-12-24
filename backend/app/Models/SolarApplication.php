@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SolarApplication extends Model
 {
@@ -30,6 +31,7 @@ class SolarApplication extends Model
 
     protected $fillable = [
         'user_id',
+        'district_id',
         'application_reference', 'ballot_result', 'ballot_result_updated_at',
         'phase_id',
         'electricity_consumer_id',
@@ -61,6 +63,11 @@ class SolarApplication extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function district(): BelongsTo
+    {
+        return $this->belongsTo(District::class, 'district_id', 'Id');
+    }
+
     public function phase(): BelongsTo
     {
         return $this->belongsTo(SchemePhase::class, 'phase_id');
@@ -77,6 +84,7 @@ class SolarApplication extends Model
     }
     public function selectedFeeder(): BelongsTo { return $this->belongsTo(Feeder::class, 'selected_feeder_id'); }
     public function feederVerifier(): BelongsTo { return $this->belongsTo(User::class, 'feeder_verified_by'); }
+    public function installation(): HasOne { return $this->hasOne(SolarInstallation::class, 'application_id'); }
 
     protected static function booted(): void
     {

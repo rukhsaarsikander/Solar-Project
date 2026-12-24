@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\Feeder;
+use App\Models\District;
 
 class SolarApplicationController extends Controller
 {
@@ -85,6 +86,20 @@ class SolarApplicationController extends Controller
                         'errors' => [
                             'phase_id' => ['Please select an active scheme phase.'],
                         ],
+                    ],
+                ];
+            }
+
+            $district = $user->district_id
+                ? District::query()->whereKey($user->district_id)->where('active', 'Y')->first()
+                : null;
+            if (! $district) {
+                return [
+                    'status' => 422,
+                    'payload' => [
+                        'success' => false,
+                        'message' => 'Your profile does not have a valid active district. Update your district before submitting an application.',
+                        'errors' => ['district_id' => ['A valid active district assignment is required.']],
                     ],
                 ];
             }
@@ -188,6 +203,7 @@ class SolarApplicationController extends Controller
 
             $application = SolarApplication::query()->create([
                 'user_id' => $user->id,
+                'district_id' => $district->Id,
                 'phase_id' => $phase->id,
                 'electricity_consumer_id' => $consumer->id,
                 'selected_feeder_id'=>$feeder?->id,

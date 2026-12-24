@@ -33,6 +33,7 @@ import FeederVerificationManagement from './pages/admin/FeederVerificationManage
 import BallotManagement from './pages/admin/BallotManagement';
 import ReportsAnalytics from './pages/admin/ReportsAnalytics';
 import AuthAccessGate from './components/AuthAccessGate';
+import InstallationManagement from './pages/admin/InstallationManagement';
 
 function App() {
     return (
@@ -122,6 +123,7 @@ function App() {
                         <Route path="/admin/feeder-verifications" element={<PermissionRoute anyPermissions={['feeder-verification:read','feeder-verification:review']}><FeederVerificationManagement /></PermissionRoute>} />
                         <Route path="/admin/ballots" element={<PermissionRoute anyPermissions={['ballot:read','ballot:manage']}><BallotManagement /></PermissionRoute>} />
                         <Route path="/admin/reports" element={<PermissionRoute permission="reports:read"><ReportsAnalytics /></PermissionRoute>} />
+                        <Route path="/admin/installations" element={<PermissionRoute anyPermissions={['installation:read','installation:manage']}><InstallationManagement /></PermissionRoute>} />
                         <Route
                             path="/admin"
                             element={

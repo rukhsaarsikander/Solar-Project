@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\WapdaManagementController;
 use App\Http\Controllers\Admin\ElectricityConsumerManagementController;
 use App\Http\Controllers\Admin\BallotManagementController;
 use App\Http\Controllers\Admin\ReportsController;
+use App\Http\Controllers\Admin\InstallationManagementController;
 
 
 Route::get('/health', function () {
@@ -113,9 +114,22 @@ Route::middleware(['auth:sanctum', 'active', 'verified'])->group(function () {
         ->middleware('permission:applications:create-own|applications:submit-own');
     Route::get('/applications/{application}', [SolarApplicationController::class, 'show'])
         ->middleware('permission:applications:read-own|application-status:read-own');
+    Route::get('/installations/mine', [InstallationManagementController::class, 'own'])
+        ->middleware('permission:installation:read-own');
 
     // Admin Dashboard & Management Modules
     Route::prefix('admin')->group(function () {
+        Route::get('/installations/dashboard', [InstallationManagementController::class, 'dashboard'])->middleware('permission:installation:read|installation:manage');
+        Route::get('/installations/districts', [InstallationManagementController::class, 'districts'])->middleware('permission:installation:read|installation:manage');
+        Route::get('/inventory/dashboard', [InstallationManagementController::class, 'inventoryDashboard'])->middleware('permission:installation:read|installation:manage');
+        Route::get('/inventory/available', [InstallationManagementController::class, 'availableSystems'])->middleware('permission:installation:read|installation:manage');
+        Route::get('/installations/applicants', [InstallationManagementController::class, 'applicants'])->middleware('permission:installation:read|installation:manage');
+        Route::post('/installations/applications/{application}/assign', [InstallationManagementController::class, 'assignSystem'])->middleware('permission:installation:manage');
+        Route::patch('/installations/{installation}/status', [InstallationManagementController::class, 'updateStatus'])->middleware('permission:installation:manage');
+        Route::patch('/installations/{installation}/reassign-system', [InstallationManagementController::class, 'reassignSystem'])->middleware('permission:installation:manage');
+        Route::put('/districts/{district}/seat-allocation', [InstallationManagementController::class, 'updateAllocation'])->middleware('permission:installation:allocate');
+        Route::post('/districts/{district}/manager', [InstallationManagementController::class, 'assignManager'])->middleware('permission:district-managers:manage');
+        Route::get('/districts/{district}/manager-history', [InstallationManagementController::class, 'managerHistory'])->middleware('permission:district-managers:manage');
         Route::middleware(['role:super-admin', 'permission:security:manage'])->group(function () {
             Route::get('/security-settings', [\App\Http\Controllers\Admin\SecuritySettingsController::class, 'show']);
             Route::put('/security-settings', [\App\Http\Controllers\Admin\SecuritySettingsController::class, 'update']);

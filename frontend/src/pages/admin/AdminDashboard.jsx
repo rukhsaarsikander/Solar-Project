@@ -1,4 +1,4 @@
-import { ArrowUpRight, ClipboardCheck, FileText, Layers, Megaphone, MessageSquare, ScrollText, Settings, Shield, ShieldCheck, Users } from 'lucide-react';
+import { ArrowUpRight, ClipboardCheck, FileText, Layers, Megaphone, MessageSquare, ScrollText, Settings, Shield, ShieldCheck, Sun, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardLayout from '../../components/DashboardLayout';
 import { ADMIN_EXTENDED_COPY, DASHBOARD_COPY, dashboardText } from '../../content/dashboardTranslations';
@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import PunjabDistrictUserMap from '../../components/admin/PunjabDistrictUserMap';
 import DistrictUsersChart from '../../components/admin/DistrictUsersChart';
+import DistrictSeatAllocationChart from '../../components/admin/DistrictSeatAllocationChart';
 
 export default function AdminDashboard() {
     const { user, hasPermission } = useAuth();
@@ -18,6 +19,7 @@ export default function AdminDashboard() {
         { title: extended.nav.rolesPermissions, description: extended.rolesDescription, to: '/admin/roles', icon: Shield, show: hasPermission('roles:manage') },
         { title: DASHBOARD_COPY[language].common.schemePhases, description: text.schemePhasesDescription, to: '/admin/phases', icon: Layers, show: hasPermission('phases:manage') },
         { title: DASHBOARD_COPY[language].common.solarApplications, description: text.solarApplicationsDescription, to: '/admin/applications', icon: ClipboardCheck, show: hasPermission('applications:read') },
+        { title: 'Solar Installations', description: 'District seat allocation, system assignment and installation progress.', to: '/admin/installations', icon: Sun, show: hasPermission('installation:read') || hasPermission('installation:manage') },
         { title: DASHBOARD_COPY[language].common.cmsPages, description: text.cmsPagesDescription, to: '/admin/cms/pages', icon: FileText, show: hasPermission('cms:read') || hasPermission('cms:pages') },
         { title: DASHBOARD_COPY[language].common.faqs, description: text.faqsDescription, to: '/admin/cms/faqs', icon: MessageSquare, show: hasPermission('cms:read') || hasPermission('cms:pages') },
         { title: DASHBOARD_COPY[language].common.announcements, description: text.announcementsDescription, to: '/admin/cms/announcements', icon: Megaphone, show: hasPermission('cms:read') || hasPermission('cms:pages') },
@@ -46,6 +48,8 @@ export default function AdminDashboard() {
                         <DistrictUsersChart />
                     </div>
                 </div>
+
+                {(hasPermission('installation:read') || hasPermission('installation:manage')) && <DistrictSeatAllocationChart />}
 
                 <section>
                     <div className="mb-4">

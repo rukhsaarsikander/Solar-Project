@@ -38,6 +38,7 @@ export default function UserDashboard() {
 
     const [applications, setApplications] = useState([]);
     const [loadingApps, setLoadingApps] = useState(true);
+    const [installations, setInstallations] = useState([]);
 
     useEffect(() => {
         let active = true;
@@ -51,6 +52,9 @@ export default function UserDashboard() {
             .finally(() => {
                 if (active) setLoadingApps(false);
             });
+        api.get('/api/installations/mine').then((response) => {
+            if (active) setInstallations(response.data.data || []);
+        }).catch(() => { if (active) setInstallations([]); });
         return () => {
             active = false;
         };
@@ -82,6 +86,18 @@ export default function UserDashboard() {
                         </Link>
                     </div>
                 </section>
+
+                {installations.length > 0 && <section className="rounded-[20px] border border-slate-100 bg-white p-6 shadow-[0_14px_44px_rgba(15,23,42,0.06)]">
+                    <h3 className="text-lg font-bold text-slate-800">Solar assignment and installation</h3>
+                    <div className="mt-4 grid gap-4 md:grid-cols-2">{installations.map((item) => <article key={item.id} className="rounded-xl border border-violet-100 bg-violet-50/40 p-4">
+                        <div className="flex items-center justify-between gap-3"><b className="font-mono text-sm">{item.system_reference}</b><span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-[#5046E5]">{item.status}</span></div>
+                        <p className="mt-2 text-sm text-slate-600">Application: {item.application?.application_reference}</p>
+                        <p className="text-sm text-slate-600">District: {item.district?.district_name}</p>
+                        {item.scheduled_date && <p className="text-sm text-slate-600">Scheduled: {new Date(item.scheduled_date).toLocaleDateString()}</p>}
+                        {item.remarks && <p className="mt-2 text-xs text-slate-500">{item.remarks}</p>}
+                        {item.completion_details && <p className="mt-2 text-xs font-semibold text-emerald-700">Completion: {item.completion_details}</p>}
+                    </article>)}</div>
+                </section>}
 
                 <section className="overflow-hidden rounded-[20px] border border-slate-100 bg-white shadow-[0_14px_44px_rgba(15,23,42,0.06)]">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-5">
